@@ -1,7 +1,15 @@
 {
   "name": "orrery",
   "version": "0.1.0",
-  "description": "A local-first web app for Claude Code loops.",
+  "description": "A local-first mission control for Claude Code loops.",
+  "keywords": [
+    "agents",
+    "automation",
+    "claude-code",
+    "local-first",
+    "loops",
+    "scheduler"
+  ],
   "type": "module",
   "bin": {
     "orrery": "bin/orrery.js"
