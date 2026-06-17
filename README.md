@@ -33,6 +33,12 @@ Orrery points at a codebase, reads it with focused Claude Code agents, explains 
 
 The filesystem is the database. Loops are Markdown files. Triage is Markdown. Run history is a plain local ledger. The cockpit is a web UI that runs on your own machine or a private tailnet.
 
+## What the Name Means
+
+An orrery is a mechanical model of the solar system. It shows planets and moons moving around a central star in their true relationships, so you can understand a whole system at a glance.
+
+That is the interface metaphor here. Your machine is the star. Each project is a planet. Each loop is a satellite. A loop's orbit speed is its cadence, its glow is its status, and a loop that needs you becomes visible in the sky. Orrery turns scheduled automation from a hidden cron table into a model you can watch.
+
 ## Why Orrery
 
 Most automation tools start with "what task do you want?" Orrery starts with "what is this project?"
