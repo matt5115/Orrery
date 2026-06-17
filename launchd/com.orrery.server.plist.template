@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Draft LaunchAgent to keep Orrery running on the remote Mac, bound to Tailscale.
+  Fill in the three __PLACEHOLDER__ values, then install it yourself:
+
+    cp launchd/com.orrery.server.plist.template ~/Library/LaunchAgents/com.orrery.server.plist
+    # edit the placeholders in that copy
+    launchctl load ~/Library/LaunchAgents/com.orrery.server.plist
+    launchctl list | grep orrery
+
+  __NODE__       absolute path to node on the remote (run `zsh -lc 'which node'`)
+  __REPO__       absolute path to the orrery repo on the remote (e.g. /Users/you/orrery)
+  __USER__       the remote username (for the PATH/HOME, optional)
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>com.orrery.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__NODE__</string>
+    <string>__REPO__/bin/orrery.js</string>
+    <string>--tailscale</string>
+    <string>--no-open</string>
+  </array>
+  <key>WorkingDirectory</key><string>__REPO__</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>__REPO__/orrery.out.log</string>
+  <key>StandardErrorPath</key><string>__REPO__/orrery.err.log</string>
+</dict>
+</plist>

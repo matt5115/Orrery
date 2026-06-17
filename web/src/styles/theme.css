@@ -1,0 +1,105 @@
+@import 'tailwindcss';
+
+/* Orrery design tokens. Dark-mode-first; light is a derived theme.
+   Brand adjectives: calm, legible, mechanical, a little celestial.
+   Status colors are sacred — identical meaning on every surface incl. the orrery. */
+
+:root,
+[data-theme='dark'] {
+  --bg: #07080d;
+  --bg-raised: #0e1018;
+  --bg-overlay: #151826;
+  --mono-bg: #12141d;
+  --hairline: #232739;
+
+  --text: #e7e9f3;
+  --text-dim: #9aa0b8;
+  --text-faint: #5c6178;
+
+  --accent: #56d3ff; /* electric cyan — the "system" color */
+  --accent-dim: #2a7f9e;
+
+  --ok: #4ade80;
+  --warn: #fbbf24;
+  --action: #f87171;
+  --disabled: #64748b;
+
+  --risk-readonly: #56d3ff;
+  --risk-draftlocal: #a78bfa;
+  --risk-draftpr: #fb923c;
+
+  --glow-ok: rgba(74, 222, 128, 0.45);
+  --glow-warn: rgba(251, 191, 36, 0.45);
+  --glow-action: rgba(248, 113, 113, 0.5);
+  --glow-accent: rgba(86, 211, 255, 0.4);
+
+  --font-ui: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+
+  --radius: 12px;
+  --radius-lg: 18px;
+}
+
+[data-theme='light'] {
+  --bg: #f5f6fa;
+  --bg-raised: #ffffff;
+  --bg-overlay: #ffffff;
+  --mono-bg: #f0f1f6;
+  --hairline: #e2e4ee;
+  --text: #14161f;
+  --text-dim: #51566b;
+  --text-faint: #878da3;
+  --accent: #0e7ea3;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-ui);
+  font-feature-settings: 'cv05', 'ss01';
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono { font-family: var(--font-mono); }
+.tnum { font-variant-numeric: tabular-nums; }
+
+.hairline { border: 1px solid var(--hairline); }
+
+.card {
+  background: var(--bg-raised);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-lg);
+}
+
+/* Status dot with a soft glow ring (dark mode signature). */
+.dot {
+  width: 9px; height: 9px; border-radius: 999px; display: inline-block;
+}
+.dot-ok { background: var(--ok); box-shadow: 0 0 0 3px var(--glow-ok); }
+.dot-warn { background: var(--warn); box-shadow: 0 0 0 3px var(--glow-warn); }
+.dot-action { background: var(--action); box-shadow: 0 0 0 3px var(--glow-action); }
+.dot-disabled { background: var(--disabled); }
+
+a { color: inherit; text-decoration: none; }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--hairline); border-radius: 999px; }
+::-webkit-scrollbar-track { background: transparent; }
+
+@keyframes pulse-flare {
+  0%, 100% { opacity: 0.5; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.35); }
+}
+@keyframes stamp-in {
+  0% { transform: scale(2.2) rotate(-3deg); opacity: 0; }
+  60% { transform: scale(0.92) rotate(1.5deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

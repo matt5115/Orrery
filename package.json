@@ -1,0 +1,45 @@
+{
+  "name": "orrery",
+  "version": "0.1.0",
+  "description": "A local-first web app for Claude Code loops.",
+  "type": "module",
+  "bin": {
+    "orrery": "bin/orrery.js"
+  },
+  "scripts": {
+    "start": "node bin/orrery.js",
+    "dev:server": "node --watch bin/orrery.js --no-open",
+    "dev:web": "vite --config web/vite.config.js",
+    "build": "vite build --config web/vite.config.js",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "files": [
+    "bin",
+    "launchd",
+    "server",
+    "web/dist",
+    "README.md",
+    "SECURITY.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.0.5",
+    "chokidar": "^5.0.0",
+    "hono": "^4.12.25"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.1",
+    "@vitejs/plugin-react": "^6.0.2",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "react-router-dom": "^7.18.0",
+    "tailwindcss": "^4.3.1",
+    "vite": "^8.0.16",
+    "vitest": "^4.1.9"
+  },
+  "license": "MIT"
+}

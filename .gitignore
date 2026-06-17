@@ -1,0 +1,20 @@
+node_modules/
+web/dist/
+*.log
+.DS_Store
+.env
+.env.*
+coverage/
+
+# Local Orrery / Claude Code state
+.claude/
+TRIAGE.md
+*.launchd.out
+*.launchd.err
+ledger.jsonl
+loop-builder.json
+
+# OS and editor files
+Thumbs.db
+.idea/
+.vscode/
