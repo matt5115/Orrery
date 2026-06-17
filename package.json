@@ -15,10 +15,13 @@
     "test:watch": "vitest"
   },
   "files": [
+    "assets",
     "bin",
+    "docs",
     "launchd",
     "server",
     "web/dist",
+    "CONTRIBUTING.md",
     "README.md",
     "SECURITY.md",
     "LICENSE"

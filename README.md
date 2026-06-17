@@ -1,38 +1,74 @@
-# Orrery
+<p align="center">
+  <img src="assets/orrery-header.svg" alt="Orrery banner" width="100%">
+</p>
 
-Orrery is a local-first cockpit for loop engineering. Point it at a project, let
-it read the real code, then build small scheduled Claude Code jobs that watch,
-check, and report back.
+<h1 align="center">Orrery</h1>
 
-The interface is an orrery: your machine is the star, projects are planets, and
-loops are satellites. Each satellite's orbit shows its schedule and status, so
-you can scan a fleet without reading a cron table.
+<p align="center">
+  <strong>A local-first cockpit for Claude Code loops.</strong>
+  <br>
+  Understand a project, design small scheduled jobs, and watch the fleet as an orbiting system instead of a cron table.
+</p>
 
-## What It Does
+<p align="center">
+  <a href="#quickstart">Quickstart</a>
+  ·
+  <a href="#how-it-works">How it works</a>
+  ·
+  <a href="#security-model">Security</a>
+  ·
+  <a href="docs/architecture.md">Architecture</a>
+  ·
+  <a href="docs/loop-spec.md">Loop specs</a>
+</p>
 
-- Reads a project with focused Claude Code agents before proposing automation.
-- Writes plain-English project briefs and loop proposals you can edit.
-- Stores loops as Markdown files under each project's `.claude/loops/` folder.
-- Runs selected loops through headless Claude Code with a tool allow-list.
-- Shows loop status, run history, and triage findings in a local web UI.
-- Keeps loop trust visible with Earned Orbit: loops start read-only and require
-  confirmation before gaining more autonomy.
+<p align="center">
+  <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-56d3ff">
+  <img alt="Node.js 20+" src="https://img.shields.io/badge/node-%3E%3D20-4ade80">
+  <img alt="Local first" src="https://img.shields.io/badge/local--first-yes-a78bfa">
+  <img alt="Scheduler: launchd" src="https://img.shields.io/badge/scheduler-launchd-fb923c">
+</p>
 
-## Current Status
+Orrery points at a codebase, reads it with focused Claude Code agents, explains what the project actually is, and then proposes loops: small scheduled jobs that watch, check, report, and draft while you stay in control.
 
-This is early local-first software. It is designed for a trusted machine and a
-private network, not for direct exposure to the public internet.
+The filesystem is the database. Loops are Markdown files. Triage is Markdown. Run history is a plain local ledger. The cockpit is a web UI that runs on your own machine or a private tailnet.
 
-The current scheduler adapter targets macOS `launchd`. The rest of the app is
-plain Node, Hono, React, and Vite, so other scheduler adapters can be added later.
+## Why Orrery
 
-## Requirements
+Most automation tools start with "what task do you want?" Orrery starts with "what is this project?"
+
+It reads the real code from several angles before proposing anything:
+
+| Reader | What it looks for |
+| --- | --- |
+| Purpose | What the project is for and what it produces |
+| Map | Entry points, key modules, and system shape |
+| Phase | Whether the project is experimental, active, production, dormant, simulated, or live |
+| Risk | Secrets, money paths, databases, deploy steps, and anything irreversible |
+| Checks | Tests, scripts, health checks, and measurable signals |
+
+Only after that does Orrery propose loops that fit the project. Every loop starts grounded as read-only and can earn wider autonomy only through clean runs and explicit human confirmation.
+
+## Features
+
+| Capability | What it gives you |
+| --- | --- |
+| Understand-first setup | A plain-English brief before any automation is written |
+| Loop specs as Markdown | Jobs you can read, review, edit, commit, or delete |
+| Orbital fleet view | A visual status map for scheduled jobs across projects |
+| Run Theater | Live run progress, tool events, result text, cost, and status |
+| Triage inbox | Findings surface as action cards instead of vanishing in logs |
+| Earned Orbit | Trust grows from evidence, not vibes |
+| Local-first storage | No hosted database, no opaque state, no lock-in |
+| Private-network cockpit | Localhost by default, optional Tailscale binding |
+
+## Quickstart
+
+Requires:
 
 - Node.js 20 or newer
 - Claude Code CLI installed and logged in
-- macOS for scheduled launchd loops
-
-## Quickstart
+- macOS for scheduled `launchd` loops
 
 ```sh
 npm install
@@ -40,84 +76,116 @@ npm run build
 npm start
 ```
 
-`npm start` binds to `127.0.0.1:4144` by default and prints a local URL with an
-access token in the fragment.
+Orrery starts on `127.0.0.1:4144` and prints a local URL with an access token in the fragment.
 
-To make the cockpit reachable from another device on your private Tailscale
-network:
+To reach the cockpit from another device on your private Tailscale network:
 
 ```sh
 npm start -- --tailscale
 ```
 
-Do not bind Orrery to a public interface. Anyone who can reach the server and has
-the token can trigger local actions that are intended only for the owner.
+Do not bind Orrery to a public interface. It is a local owner tool, not a hosted multi-user service.
 
-## How the Loop Flow Works
+## First Run
 
-1. Add a project folder.
-2. Orrery reads the project from several angles: purpose, architecture, phase,
-   risk, and checks.
-3. You review and correct the brief.
-4. Orrery proposes loops matched to that project.
-5. You choose which specs to write.
-6. Loops appear in the fleet and can be run manually or scheduled.
+1. Open the URL printed by `npm start`.
+2. Add a project folder under one of Orrery's configured roots.
+3. Let the reader agents build a plain-English brief.
+4. Correct the brief and describe what you want in your own words.
+5. Pick proposed loops to write.
+6. Run one manually or install its `launchd` schedule.
+
+Generated project artifacts live under:
+
+```text
+.claude/orrery/     # briefs, questions, answers, proposals
+.claude/loops/      # loop specs and loop status files
+TRIAGE.md           # findings and actions
+```
+
+Review those files before committing them to another repo.
+
+## How It Works
+
+```mermaid
+flowchart LR
+  A["Project folder"] --> B["Reader agents"]
+  B --> C["Plain-English brief"]
+  C --> D["Owner corrections"]
+  D --> E["Loop proposals"]
+  E --> F["Markdown loop specs"]
+  F --> G["Run now or launchd schedule"]
+  G --> H["TRIAGE.md + ledger"]
+  H --> I["Fleet + Earned Orbit"]
+```
+
+The backend is Node and Hono. The frontend is React and Vite. Claude Code does the project reading and loop execution. The scheduler adapter currently targets macOS `launchd`.
+
+Read more:
+
+| Document | Contents |
+| --- | --- |
+| [Architecture](docs/architecture.md) | Server, UI, storage, runner, and scheduler layout |
+| [Loop Spec](docs/loop-spec.md) | The Markdown contract every loop follows |
+| [Security Policy](SECURITY.md) | Operating boundaries and vulnerability reporting |
+| [Contributing](CONTRIBUTING.md) | Local development and PR expectations |
 
 ## Security Model
 
-Orrery is built around local ownership, not hosted multi-tenant security.
+Orrery is designed for a trusted owner machine and a private network.
 
-The app includes:
+Built-in controls:
 
 - Bearer-token authentication for `/api/*` routes.
 - Host and Origin checks to reduce DNS rebinding risk.
 - JSON-only mutating requests.
 - Confirmation prompts for higher-impact actions.
-- A browser CSP and matching server security headers.
+- Browser CSP plus server security headers.
 - Tool clamping before Claude Code loop runs.
-- A global kill switch for loop execution.
+- Loop-name validation and project-root containment.
+- Global kill switch for loop execution.
 
 Important limits:
 
-- A local authenticated user can add projects under configured roots and ask
-  Claude Code to read them.
-- Project briefs, answers, proposals, loop specs, triage files, and ledgers are
-  plain local files. Review them before committing them to any repo.
-- Do not store API keys, credentials, private databases, or personal logs inside
-  demo projects used with Orrery unless you intend Claude Code to see them.
+- Anyone with network access and the token can trigger local owner actions.
+- Claude Code can read project files you point Orrery at.
+- Generated briefs and proposals may contain private project details.
 - Do not expose Orrery directly to the internet.
 
-See [SECURITY.md](SECURITY.md) for reporting and operating guidance.
-
-## Project Files
-
-- `bin/orrery.js` starts the server and serves the built UI.
-- `server/` contains the Hono API, auth middleware, loop runner, discovery,
-  scheduler adapter, and parsers.
-- `web/` contains the React UI.
-- `test/` contains unit tests for parsers, cadence, triage, and trust.
-- `launchd/` contains a template for running the app with macOS launchd.
-
-## Development
+## Command Reference
 
 ```sh
-npm install
+npm start                 # start on 127.0.0.1
+npm start -- --tailscale  # bind to this machine's Tailscale IP
+npm start -- --port=4145  # choose a port
+npm start -- --rotate-token
 npm run dev:server
 npm run dev:web
-```
-
-Run tests:
-
-```sh
 npm test
-```
-
-Build the frontend:
-
-```sh
 npm run build
 ```
 
+## Project Layout
+
+```text
+bin/       CLI entrypoint and static UI serving
+server/    Hono API, middleware, runner, parser, discovery, scheduler
+web/       React cockpit UI
+test/      Unit tests for cadence, specs, triage, and trust
+launchd/   macOS launchd template
+docs/      Public docs for architecture and loop specs
+```
+
+## Status
+
+Orrery is early local-first software. The current release is best for people comfortable with Node, Claude Code, local filesystem tools, and private-network services. Scheduler support is macOS-first today.
+
+## Contributing
+
+Issues and pull requests are welcome after the public repository exists. Please keep the local-first security model intact: no public bind by default, no hosted database assumption, no silent autonomy expansion.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
