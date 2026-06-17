@@ -14,6 +14,14 @@
   "bin": {
     "orrery": "bin/orrery.js"
   },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/matt5115/Orrery.git"
+  },
+  "bugs": {
+    "url": "https://github.com/matt5115/Orrery/issues"
+  },
+  "homepage": "https://github.com/matt5115/Orrery#readme",
   "scripts": {
     "start": "node bin/orrery.js",
     "dev:server": "node --watch bin/orrery.js --no-open",
