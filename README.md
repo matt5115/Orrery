@@ -155,18 +155,18 @@ Before Orrery installs or loads an automatic schedule, it runs a launch prefligh
 
 ## How It Works
 
-```mermaid
-flowchart LR
-  A["Project folder"] --> B["Reader agents"]
-  B --> C["Plain-English brief"]
-  C --> D["Owner corrections"]
-  D --> E["Loop proposals"]
-  E --> F["Markdown loop specs"]
-  F --> G["Run now or launchd schedule"]
-  G --> H["Launch preflight"]
-  H --> I["TRIAGE.md + ledger"]
-  I --> J["Fleet + Earned Orbit"]
-```
+| Step | Flow |
+| --- | --- |
+| 1 | Project folder |
+| 2 | Reader agents map purpose, architecture, phase, risk, and checks |
+| 3 | Plain-English brief |
+| 4 | Owner corrections |
+| 5 | Loop proposals |
+| 6 | Markdown loop specs |
+| 7 | Run now or schedule with `launchd` |
+| 8 | Launch preflight |
+| 9 | `TRIAGE.md` plus local run ledger |
+| 10 | Fleet view and Earned Orbit |
 
 The backend is Node and Hono. The frontend is React and Vite. Claude Code does the project reading and loop execution. Storage is deliberately plain: Markdown specs, Markdown triage, JSON metadata, and an append-friendly local run ledger. The scheduler adapter currently targets macOS `launchd`.
 
