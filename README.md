@@ -63,6 +63,7 @@ Only after that does Orrery propose loops that fit the project. Every loop start
 | Loop specs as Markdown | Jobs you can read, review, edit, commit, or delete |
 | Orbital fleet view | A visual status map for scheduled jobs across projects |
 | Run Theater | Live run progress, tool events, result text, cost, and status |
+| Launch preflight | Scheduling is blocked until the loop has a successful one-time check and explicit boundaries |
 | Triage inbox | Findings surface as action cards instead of vanishing in logs |
 | Earned Orbit | Trust grows from evidence, not vibes |
 | Local-first storage | No hosted database, no opaque state, no lock-in |
@@ -99,7 +100,8 @@ Do not bind Orrery to a public interface. It is a local owner tool, not a hosted
 3. Let the reader agents build a plain-English brief.
 4. Correct the brief and describe what you want in your own words.
 5. Pick proposed loops to write.
-6. Run one manually or install its `launchd` schedule.
+6. Run a one-time check.
+7. Launch the loop into orbit once preflight passes.
 
 Generated project artifacts live under:
 
@@ -111,6 +113,8 @@ TRIAGE.md           # findings and actions
 
 Review those files before committing them to another repo.
 
+Before Orrery installs or loads an automatic schedule, it runs a launch preflight. A loop must have a successful one-time check, a `may do:` section, and a `never:` section. If it is not ready, the dialog shows what is missing and offers to run the one-time check first.
+
 ## How It Works
 
 ```mermaid
@@ -121,8 +125,9 @@ flowchart LR
   D --> E["Loop proposals"]
   E --> F["Markdown loop specs"]
   F --> G["Run now or launchd schedule"]
-  G --> H["TRIAGE.md + ledger"]
-  H --> I["Fleet + Earned Orbit"]
+  G --> H["Launch preflight"]
+  H --> I["TRIAGE.md + ledger"]
+  I --> J["Fleet + Earned Orbit"]
 ```
 
 The backend is Node and Hono. The frontend is React and Vite. Claude Code does the project reading and loop execution. The scheduler adapter currently targets macOS `launchd`.
@@ -149,6 +154,7 @@ Built-in controls:
 - Browser CSP plus server security headers.
 - Tool clamping before Claude Code loop runs.
 - Loop-name validation and project-root containment.
+- Launch preflight before automatic scheduling.
 - Global kill switch for loop execution.
 
 Important limits:
@@ -175,9 +181,9 @@ npm run build
 
 ```text
 bin/       CLI entrypoint and static UI serving
-server/    Hono API, middleware, runner, parser, discovery, scheduler
+server/    Hono API, middleware, runner, parser, discovery, preflight, scheduler
 web/       React cockpit UI
-test/      Unit tests for cadence, specs, triage, and trust
+test/      Unit tests for cadence, specs, triage, trust, preflight, and dialogs
 launchd/   macOS launchd template
 docs/      Public docs for architecture and loop specs
 ```

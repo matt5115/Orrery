@@ -3,7 +3,7 @@
 export default function KpiStrip({ kpis }) {
   if (!kpis) return null;
   const items = [
-    { label: 'loops live', value: `${kpis.loopsLive}/${kpis.loopsTotal}` },
+    { label: 'in orbit', value: `${kpis.loopsLive}/${kpis.loopsTotal}` },
     { label: 'runs today', value: kpis.runsToday },
     { label: 'cost today', value: kpis.costToday ? `$${kpis.costToday.toFixed(2)}` : '$0.00' },
     { label: 'actions waiting', value: kpis.actionsWaiting, alert: kpis.actionsWaiting > 0 },

@@ -65,6 +65,20 @@ export default function RunTheater({ runId, loop, onClose }) {
 
   useEffect(() => { scrollRef.current?.scrollTo(0, scrollRef.current.scrollHeight); }, [text]);
 
+  useEffect(() => {
+    function onKeyDown(e) {
+      if (e.key === 'Escape') onClose?.();
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    if (!isOkResult(result)) return;
+    const timer = setTimeout(() => onClose?.(), 1800);
+    return () => clearTimeout(timer);
+  }, [result, onClose]);
+
   return (
     <div style={overlay}>
       <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr 280px', height: '100%', gap: 1, background: 'var(--hairline)' }}>
@@ -89,7 +103,7 @@ export default function RunTheater({ runId, loop, onClose }) {
           <div ref={scrollRef} style={{ overflow: 'auto', padding: '18px 22px', fontSize: 14, lineHeight: 1.65, whiteSpace: 'pre-wrap', flex: 1 }}>
             {text || <span style={{ color: 'var(--text-faint)' }}>the loop is thinking…</span>}
           </div>
-          {result && <Stamp result={result} />}
+          {result && <Stamp result={result} onClose={onClose} />}
         </div>
 
         {/* right rail — flight data */}
@@ -110,17 +124,21 @@ export default function RunTheater({ runId, loop, onClose }) {
   );
 }
 
-function Stamp({ result }) {
+function Stamp({ result, onClose }) {
   const s = STATUS[result.verdict] || STATUS.FAIL;
   return (
     <div style={{ borderTop: '1px solid var(--hairline)', padding: 20, display: 'grid', placeItems: 'center' }}>
-      <div className="card" style={{ padding: '16px 28px', textAlign: 'center', animation: 'stamp-in 0.5s cubic-bezier(.2,1.4,.4,1)', borderColor: s.color }}>
+      <button autoFocus type="button" onClick={onClose} className="card" style={{ ...stampBtn, borderColor: s.color }}>
         <div style={{ fontSize: 26, fontWeight: 800, color: s.color, letterSpacing: 1 }}>{s.label}</div>
         {result.error && <div style={{ color: 'var(--text-dim)', fontSize: 12, marginTop: 4 }} className="mono">{result.error}</div>}
         <div style={{ fontSize: 11, color: 'var(--text-faint)', marginTop: 6 }}>landed in TRIAGE.md</div>
-      </div>
+      </button>
     </div>
   );
+}
+
+function isOkResult(result) {
+  return result?.verdict === 'OK' || result?.verdict === 'ok';
 }
 
 function deriveVerdict(text = '') {
@@ -144,3 +162,4 @@ const Field = ({ k, v, mono }) => (
 const overlay = { position: 'fixed', inset: 0, background: 'var(--bg)', zIndex: 200 };
 const pane = { display: 'flex', flexDirection: 'column', background: 'var(--bg-raised)', minHeight: 0, height: '100vh' };
 const closeBtn = { background: 'transparent', border: '1px solid var(--hairline)', borderRadius: 6, color: 'var(--text-dim)', fontSize: 11, padding: '2px 8px', cursor: 'pointer' };
+const stampBtn = { padding: '16px 28px', textAlign: 'center', animation: 'stamp-in 0.5s cubic-bezier(.2,1.4,.4,1)', cursor: 'pointer', minWidth: 180, color: 'inherit' };

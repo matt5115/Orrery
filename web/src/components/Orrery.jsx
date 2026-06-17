@@ -51,10 +51,11 @@ export default function Orrery({ loops, killSwitch, width = 880, height = 560 })
           const el = svgRef.current?.querySelector(`#sat-${cssId(p.id, l.name)}`);
           if (!el) continue;
           const r = TIER_RADIUS[l.spec.risk] ?? 34;
+          const inOrbit = !l.disabled && l.scheduler?.loaded;
           const period = l.cadenceModel?.periodMs;
           const next = l.nextRuns?.[0] ? new Date(l.nextRuns[0]).getTime() : null;
           let theta;
-          if (!period || !next) {
+          if (!inOrbit || !period || !next) {
             theta = Math.PI / 2; // manual loops rest at the bottom
           } else {
             const remaining = ((next - now) % period + period) % period;
@@ -105,7 +106,7 @@ export default function Orrery({ loops, killSwitch, width = 880, height = 560 })
             {p.loops.map((l) => (
               <circle key={`orbit-${l.name}`} cx={p.x} cy={p.y} r={TIER_RADIUS[l.spec.risk] ?? 34}
                 fill="none" stroke={RISK[l.spec.risk]?.color || 'var(--hairline)'}
-                strokeWidth="1" strokeDasharray={l.disabled ? '3 4' : 'none'} opacity={l.disabled ? 0.25 : 0.16} />
+                strokeWidth="1" strokeDasharray={l.disabled || !l.scheduler?.loaded ? '3 4' : 'none'} opacity={l.disabled || !l.scheduler?.loaded ? 0.18 : 0.16} />
             ))}
             {/* planet */}
             <circle cx={p.x} cy={p.y} r={p.size} fill="var(--bg-overlay)" stroke="var(--hairline)" strokeWidth="1.5" />
@@ -116,14 +117,15 @@ export default function Orrery({ loops, killSwitch, width = 880, height = 560 })
               const st = statusOf(l);
               const color = (STATUS[st] || STATUS.disabled).color;
               const isAction = st === 'ACTION';
+              const inOrbit = !l.disabled && l.scheduler?.loaded;
               return (
                 <g key={l.name} id={`sat-${cssId(p.id, l.name)}`} style={{ cursor: 'pointer' }}
                   onClick={() => navigate(`/loops/${l.project}/${l.name}`)}
                   onMouseEnter={() => setHover({ l, color })}
                   onMouseLeave={() => setHover(null)}>
                   {isAction && <circle r="11" fill={color} opacity="0.5" style={{ animation: 'pulse-flare 1.6s ease-in-out infinite' }} />}
-                  <circle r="5.5" fill={color} opacity="0.22" />
-                  <circle r="3.2" fill={l.disabled ? 'var(--disabled)' : color} />
+                  <circle r="5.5" fill={color} opacity={inOrbit ? 0.22 : 0.12} />
+                  <circle r="3.2" fill={l.disabled ? 'var(--disabled)' : color} opacity={inOrbit ? 1 : 0.55} />
                   {l.trust?.promotable && <circle r="8" fill="none" stroke="var(--accent)" strokeWidth="1" strokeDasharray="1 3" />}
                 </g>
               );
@@ -140,7 +142,7 @@ export default function Orrery({ loops, killSwitch, width = 880, height = 560 })
               {hover.l.projectName} · {hover.l.spec.cadence} · {hover.l.spec.risk}
             </div>
             <div style={{ fontSize: 12, color: hover.color, marginTop: 3 }}>
-              {hover.l.lastTriage ? `${hover.l.lastTriage.verdict} — ${hover.l.lastTriage.ts}` : 'no runs yet'}
+              {hover.l.scheduler?.loaded ? (hover.l.lastTriage ? `${hover.l.lastTriage.verdict} — ${hover.l.lastTriage.ts}` : 'in orbit') : 'manual only'}
             </div>
           </div>
         </div>

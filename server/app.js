@@ -9,7 +9,7 @@ import { join, dirname, sep } from 'node:path';
 import { homedir } from 'node:os';
 import chokidar from 'chokidar';
 
-import { hostOriginGuard, authGuard, jsonOnlyGuard, gate, securityHeaders } from './middleware.js';
+import { hostOriginGuard, authGuard, jsonOnlyGuard, gate, issueConfirm, securityHeaders } from './middleware.js';
 import { discover } from './lib/discovery.js';
 import { buildFleet } from './lib/fleet.js';
 import { parse as parseSpec, changeRisk, serialize } from './lib/spec.js';
@@ -17,6 +17,7 @@ import { parseTriage, moveEntry } from './lib/triage.js';
 import { readLedger, costToday, recentFor } from './lib/ledger.js';
 import { parseCadence, nextRuns as cadenceNextRuns } from './lib/cadence.js';
 import * as launchd from './lib/scheduler/launchd.js';
+import { buildPreflight } from './lib/preflight.js';
 import { RunRegistry } from './runs.js';
 import { JobRegistry } from './jobs.js';
 import { runUnderstand, runPropose, saveAnswers, readArtifacts } from './lib/understand.js';
@@ -104,6 +105,12 @@ export function createApp(config) {
     const spec = parseSpec(readFileSync(path, 'utf8'));
     spec.name = name;
     return { spec, path };
+  }
+  function runPreview(project, spec) {
+    return {
+      summary: `Run "${spec.name}" now (${spec.risk})`,
+      detail: `claude -p "/loop-run ${spec.name}" in ${project.path}\nLOOP_RUN=1, risk=${spec.risk}`,
+    };
   }
 
   // --- meta -----------------------------------------------------------------
@@ -313,10 +320,7 @@ export function createApp(config) {
     if (!p) return c.json({ error: 'no project' }, 404);
     const loaded = loadSpec(p, c.req.param('name'));
     if (!loaded) return c.json({ error: 'no loop' }, 404);
-    const blocked = gate(c, `run:${p.id}:${loaded.spec.name}`, {
-      summary: `Run "${loaded.spec.name}" now (${loaded.spec.risk})`,
-      detail: `claude -p "/loop-run ${loaded.spec.name}" in ${p.path}\nLOOP_RUN=1, risk=${loaded.spec.risk}`,
-    });
+    const blocked = gate(c, `run:${p.id}:${loaded.spec.name}`, runPreview(p, loaded.spec));
     if (blocked) return blocked;
     const runId = runs.start({ project: p, spec: loaded.spec });
     return ok(c, { runId });
@@ -352,9 +356,16 @@ export function createApp(config) {
     if (!loaded) return c.json({ error: 'no loop' }, 404);
     if (loaded.spec.runtime !== 'launchd') return c.json({ error: 'not a launchd loop', code: 'external-runtime' }, 400);
     const model = parseCadence(loaded.spec.cadence);
-    const preview = action === 'install' || action === 'load'
+    const schedulerPreview = action === 'install' || action === 'load'
       ? launchd.previewInstall(p, name, model)
       : { summary: `launchctl unload (${launchd.labelFor(p, name)})`, detail: `launchctl unload ~/Library/LaunchAgents/${launchd.labelFor(p, name)}.plist` };
+    const preview = action === 'install' || action === 'load'
+      ? buildPreflight(p, loaded.spec, schedulerPreview)
+      : schedulerPreview;
+    if ((action === 'install' || action === 'load') && !preview.canLaunch) {
+      preview.rehearsalConfirmToken = issueConfirm(`run:${p.id}:${loaded.spec.name}`, runPreview(p, loaded.spec)).confirmToken;
+      return c.json({ needsConfirm: true, confirmToken: null, preview }, 409);
+    }
     const blocked = gate(c, `sched:${action}:${p.id}:${name}`, preview);
     if (blocked) return blocked;
     let res;

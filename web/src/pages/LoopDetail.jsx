@@ -26,15 +26,22 @@ export default function LoopDetail() {
 
   const sched = loop.scheduler || {};
 
-  async function runNow() {
-    const r = await confirm(api.runNow, [project, name]);
+  async function runNow(confirmToken) {
+    const r = confirmToken
+      ? await api.runNow(project, name, confirmToken)
+      : await confirm(api.runNow, [project, name]);
     if (r?.runId) setRunId(r.runId);
   }
   async function promote() { await confirm(api.trust, [project, name, 'promote']); reload(); }
   async function demote() { await confirm(api.trust, [project, name, 'demote']); reload(); }
   async function toggleSchedule() {
-    if (sched.loaded) await confirm(api.schedule, [project, name, 'unload']);
-    else await confirm(api.schedule, [project, name, 'install']);
+    const result = sched.loaded
+      ? await confirm(api.schedule, [project, name, 'unload'])
+      : await confirm(api.schedule, [project, name, 'install']);
+    if (result?.action === 'run-one-time') {
+      await runNow(result.confirmToken);
+      return;
+    }
     reload();
   }
   async function toggleDisabled() { await api.setDisabled(project, name, !loop.disabled); reload(); }
@@ -56,13 +63,8 @@ export default function LoopDetail() {
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <ScheduleControl loop={loop} sched={sched} onToggleSchedule={toggleSchedule} onRunNow={runNow} />
         <div className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <button onClick={runNow} style={primaryBtn}>▶  Run it once now</button>
-          {sched.external ? (
-            <div style={{ fontSize: 12, color: 'var(--text-faint)', textAlign: 'center' }}>runs elsewhere ({loop.spec.runtime}) — view only</div>
-          ) : (
-            <button onClick={toggleSchedule} style={ghostBtn}>{sched.loaded ? '⏸  Turn off schedule' : '⏰  Turn on schedule'}</button>
-          )}
           <button onClick={toggleDisabled} style={ghostBtn}>{loop.disabled ? 'Enable loop' : 'Disable loop'}</button>
         </div>
 
@@ -71,6 +73,51 @@ export default function LoopDetail() {
       </div>
 
       {runId && <RunTheater runId={runId} loop={loop} onClose={() => { setRunId(null); reload(); }} />}
+    </div>
+  );
+}
+
+function ScheduleControl({ loop, sched, onToggleSchedule, onRunNow }) {
+  if (sched.external) {
+    return (
+      <div className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <StatusHeader tone="neutral" label="EXTERNAL" title={`Runs in ${loop.spec.runtime}`} />
+        <button onClick={onRunNow} style={secondaryBtn}>Run one-time check</button>
+      </div>
+    );
+  }
+
+  const inOrbit = !!sched.loaded;
+  return (
+    <div className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <StatusHeader
+        tone={inOrbit ? 'ok' : 'manual'}
+        label={inOrbit ? 'IN ORBIT' : 'NOT SCHEDULED'}
+        title={inOrbit ? `Automatic runs: ${loop.spec.cadence}` : 'Automatic runs are off'}
+      />
+      {inOrbit && loop.nextRuns?.[0] && (
+        <div style={nextRunBox}>
+          <span style={{ color: 'var(--text-faint)' }}>next run</span>
+          <span className="mono tnum" style={{ color: 'var(--text)' }}>{relTime(loop.nextRuns[0])}</span>
+        </div>
+      )}
+      <button onClick={onToggleSchedule} style={inOrbit ? dangerBtn : orbitBtn}>
+        {inOrbit ? 'Stop orbit' : 'Launch into orbit'}
+      </button>
+      <button onClick={onRunNow} style={secondaryBtn}>Run one-time check</button>
+    </div>
+  );
+}
+
+function StatusHeader({ tone, label, title }) {
+  const color = tone === 'ok' ? 'var(--ok)' : tone === 'manual' ? 'var(--warn)' : 'var(--text-dim)';
+  return (
+    <div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+        <span className="dot" style={{ width: 9, height: 9, background: color }} />
+        <span className="mono" style={{ color, fontSize: 11, letterSpacing: 1.5 }}>{label}</span>
+      </div>
+      <div style={{ fontSize: 16, color: 'var(--text)', fontWeight: 700 }}>{title}</div>
     </div>
   );
 }
@@ -110,6 +157,7 @@ function Metric({ label, value, target, bad }) {
 
 function SchedulerStatus({ sched, runtime }) {
   if (sched.external) return null;
+  const active = !!sched.loaded;
   const rows = [
     ['draft plist', sched.draftExists],
     ['installed', sched.installed],
@@ -118,6 +166,12 @@ function SchedulerStatus({ sched, runtime }) {
   return (
     <div className="card" style={{ padding: 16, fontSize: 13 }}>
       <div style={{ fontSize: 11, letterSpacing: 1.5, color: 'var(--text-faint)', marginBottom: 10 }} className="mono">SCHEDULER ({runtime})</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+        <span className="dot" style={{ width: 8, height: 8, background: active ? 'var(--ok)' : 'var(--text-faint)' }} />
+        <span style={{ color: active ? 'var(--ok)' : 'var(--text-dim)', fontWeight: 700 }}>
+          {active ? 'In orbit' : 'Manual only'}
+        </span>
+      </div>
       {rows.map(([k, v]) => (
         <div key={k} style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 0', color: 'var(--text-dim)' }}>
           <span>{k}</span><span style={{ color: v ? 'var(--ok)' : 'var(--text-faint)' }}>{v ? 'yes' : 'no'}</span>
@@ -146,3 +200,7 @@ function RunHistory({ runs }) {
 
 const primaryBtn = { padding: '11px 16px', borderRadius: 10, border: 'none', background: 'var(--accent)', color: '#04121a', fontWeight: 700, fontSize: 14, cursor: 'pointer', width: '100%' };
 const ghostBtn = { padding: '10px 16px', borderRadius: 10, border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--text-dim)', fontSize: 13, cursor: 'pointer', width: '100%' };
+const orbitBtn = { padding: '12px 16px', borderRadius: 10, border: 'none', background: 'var(--ok)', color: '#03140a', fontSize: 14, fontWeight: 800, cursor: 'pointer', width: '100%' };
+const secondaryBtn = { padding: '10px 16px', borderRadius: 10, border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--text-dim)', fontSize: 13, cursor: 'pointer', width: '100%' };
+const dangerBtn = { padding: '10px 16px', borderRadius: 10, border: '1px solid var(--warn)', background: 'rgba(251,191,36,0.08)', color: 'var(--warn)', fontSize: 13, fontWeight: 700, cursor: 'pointer', width: '100%' };
+const nextRunBox = { display: 'flex', justifyContent: 'space-between', padding: '8px 10px', border: '1px solid var(--hairline)', borderRadius: 8, fontSize: 13 };

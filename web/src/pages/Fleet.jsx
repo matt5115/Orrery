@@ -49,6 +49,7 @@ function Legend() {
     <div className="card" style={{ padding: '14px 16px', fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.9 }}>
       <div style={{ fontSize: 11, letterSpacing: 1.5, color: 'var(--text-faint)', marginBottom: 8 }} className="mono">READING THE SKY</div>
       <div>· a <b style={{ color: 'var(--text)' }}>satellite</b> is a loop; it fires as it crosses the meridian</div>
+      <div>· <b style={{ color: 'var(--ok)' }}>solid</b> satellites are in orbit; dim dashed ones are manual only</div>
       <div>· <b style={{ color: 'var(--text)' }}>orbit width</b> = trust tier (earned)</div>
       <div>· <b style={{ color: 'var(--ok)' }}>green</b> ok · <b style={{ color: 'var(--warn)' }}>amber</b> warn · <b style={{ color: 'var(--action)' }}>red</b> needs you</div>
       <div>· a dashed cyan ring = <b style={{ color: 'var(--accent)' }}>ready to promote</b></div>

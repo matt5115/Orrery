@@ -10,6 +10,8 @@ be exposed directly to the public internet.
 - Keep the printed access-token URL private.
 - Review generated `.claude/orrery/`, `.claude/loops/`, `TRIAGE.md`, and ledger
   files before committing them anywhere.
+- Run a one-time check and review the preflight before launching a loop into an
+  automatic schedule.
 
 ## Sensitive Data
 
@@ -31,4 +33,5 @@ avoid posting working exploit details or secrets.
 - Orrery authenticates with a bearer token, not user accounts.
 - Orrery is single-user and local-first.
 - Orrery can start local Claude Code runs after confirmation.
+- Orrery blocks automatic scheduling until launch preflight passes.
 - Orrery's scheduler support is currently macOS-focused.

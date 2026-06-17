@@ -48,3 +48,13 @@ never: Never push, deploy, edit secrets, or touch production data.
 The runner always grants only a small baseline tool set, then passes through a narrow set of safe read/check shell commands from `allowed_tools`.
 
 Generated specs should be reviewed before they are run or scheduled. A good spec says what success looks like and names anything it must not touch.
+
+## Launch Preflight
+
+Before a loop can be installed or loaded as an automatic schedule, Orrery checks:
+
+- The latest one-time check for that loop succeeded.
+- The spec has at least one `may do:` item.
+- The spec has at least one `never:` item.
+
+The preflight dialog separates read permissions, write permissions, and never-list boundaries so the schedule launch is understandable before it becomes automatic.

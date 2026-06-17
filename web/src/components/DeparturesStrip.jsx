@@ -8,12 +8,19 @@ import { fmtTime, STATUS } from './primitives.jsx';
 export default function DeparturesStrip({ loops }) {
   const navigate = useNavigate();
   const upcoming = loops
-    .filter((l) => !l.disabled && l.nextRuns?.[0])
+    .filter((l) => !l.disabled && l.scheduler?.loaded && l.nextRuns?.[0])
     .map((l) => ({ l, t: new Date(l.nextRuns[0]).getTime() }))
     .sort((a, b) => a.t - b.t)
     .slice(0, 8);
 
-  if (!upcoming.length) return null;
+  if (!upcoming.length) {
+    return (
+      <div className="card" style={{ padding: '12px 16px' }}>
+        <div style={{ fontSize: 11, letterSpacing: 1.5, color: 'var(--text-faint)', marginBottom: 8 }} className="mono">NEXT DEPARTURES</div>
+        <div style={{ color: 'var(--text-faint)', fontSize: 13 }}>No loops in orbit.</div>
+      </div>
+    );
+  }
 
   return (
     <div className="card" style={{ padding: '12px 16px' }}>
