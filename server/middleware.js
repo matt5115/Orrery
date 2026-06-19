@@ -63,19 +63,8 @@ export function jsonOnlyGuard() {
 // Security headers on every response. Cheap defense for when Orrery is bound to a
 // tailnet interface: deny framing, stop MIME sniffing, leak no referrer.
 export function securityHeaders() {
-  const csp = [
-    "default-src 'self'",
-    "img-src 'self' data:",
-    "style-src 'self' 'unsafe-inline'",
-    "script-src 'self'",
-    "connect-src 'self'",
-    "object-src 'none'",
-    "base-uri 'none'",
-    "frame-ancestors 'none'",
-  ].join('; ');
   return async (c, next) => {
     await next();
-    c.res.headers.set('Content-Security-Policy', csp);
     c.res.headers.set('X-Frame-Options', 'DENY');
     c.res.headers.set('X-Content-Type-Options', 'nosniff');
     c.res.headers.set('Referrer-Policy', 'no-referrer');

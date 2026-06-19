@@ -26,11 +26,21 @@ export class ConfirmRequired extends Error {
   constructor(confirmToken, preview) { super('confirm required'); this.confirmToken = confirmToken; this.preview = preview; }
 }
 
-async function request(method, path, body, { confirm } = {}) {
+async function request(method, path, body, { confirm, timeoutMs = 15000 } = {}) {
   const headers = { Authorization: `Bearer ${TOKEN}` };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (confirm) headers['X-Confirm'] = confirm;
-  const res = await fetch(`/api${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined });
+  const controller = new AbortController();
+  const timeout = timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : null;
+  let res;
+  try {
+    res = await fetch(`/api${path}`, { method, headers, body: body !== undefined ? JSON.stringify(body) : undefined, signal: controller.signal });
+  } catch (e) {
+    if (e?.name === 'AbortError') throw new ApiError(0, 'timeout', 'Orrery did not answer. Check that the server is still running and reachable.');
+    throw e;
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
   if (res.status === 409) {
     const j = await res.json();
     if (j.needsConfirm) throw new ConfirmRequired(j.confirmToken, j.preview);

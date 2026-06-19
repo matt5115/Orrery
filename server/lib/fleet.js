@@ -9,6 +9,7 @@ import { parseTriage, latestByLoop } from './triage.js';
 import { recentFor } from './ledger.js';
 import { computeTrust } from './trust.js';
 import { schedulerStatus } from './scheduler/launchd.js';
+import { buildLifecycle } from './mission-state.js';
 
 function readMaybe(path) {
   try { return existsSync(path) ? readFileSync(path, 'utf8') : ''; } catch { return ''; }
@@ -26,7 +27,7 @@ function countVerdicts(entries, loop) {
 }
 
 // Build the full status object for one loop.
-export function loopStatus(project, spec, { ledgerEntries, triageEntries, now = new Date() }) {
+export function loopStatus(project, spec, { ledgerEntries, triageEntries, activeRuns = new Map(), now = new Date() }) {
   const model = parseCadence(spec.cadence);
   const next = nextRuns(model, 3, now).map((d) => d.toISOString());
   const disabled = existsSync(join(project.path, '.claude', 'loops', `${spec.name}.disabled`));
@@ -44,6 +45,17 @@ export function loopStatus(project, spec, { ledgerEntries, triageEntries, now = 
   const sched = spec.runtime === 'launchd'
     ? schedulerStatus(project, spec.name)
     : { adapter: spec.runtime, external: true };
+  const activeRun = activeRuns.get(`${project.id}:${spec.name}`) || null;
+  const lifecycle = buildLifecycle({
+    project,
+    spec,
+    lastTriage,
+    lastRuns,
+    scheduler: sched,
+    disabled,
+    activeRun,
+    now,
+  });
 
   return {
     project: project.id,
@@ -57,12 +69,19 @@ export function loopStatus(project, spec, { ledgerEntries, triageEntries, now = 
       model: spec.model,
       allowedTools: spec.allowedTools,
       timeoutS: spec.timeoutS,
+      goalType: spec.goalType,
+      goalLabel: spec.goalLabel,
       task: spec.task,
+      doneWhen: spec.doneWhen,
+      healthyWhen: spec.healthyWhen,
+      progressSignals: spec.progressSignals,
     },
     cadenceModel: { kind: model.kind, periodMs: periodMs(model) },
     nextRuns: next,
     disabled,
     scheduler: sched,
+    activeRun,
+    lifecycle,
     lastRuns,
     lastTriage: lastTriage ? { ts: lastTriage.ts, verdict: lastTriage.verdict, body: lastTriage.body } : null,
     trust,
@@ -70,7 +89,7 @@ export function loopStatus(project, spec, { ledgerEntries, triageEntries, now = 
 }
 
 // Build the whole fleet: array of loop status objects across all projects.
-export function buildFleet(projects, { now = new Date() } = {}) {
+export function buildFleet(projects, { now = new Date(), activeRuns = new Map() } = {}) {
   const ledgerEntries = globalThis.__orreryLedgerCache || [];
   const out = [];
   for (const project of projects) {
@@ -81,7 +100,7 @@ export function buildFleet(projects, { now = new Date() } = {}) {
       if (!raw) continue;
       const spec = parseSpec(raw);
       if (!spec.name) spec.name = s.name;
-      out.push(loopStatus(project, spec, { ledgerEntries, triageEntries, now }));
+      out.push(loopStatus(project, spec, { ledgerEntries, triageEntries, activeRuns, now }));
     }
   }
   return out;

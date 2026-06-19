@@ -82,6 +82,7 @@ body {
 .dot-ok { background: var(--ok); box-shadow: 0 0 0 3px var(--glow-ok); }
 .dot-warn { background: var(--warn); box-shadow: 0 0 0 3px var(--glow-warn); }
 .dot-action { background: var(--action); box-shadow: 0 0 0 3px var(--glow-action); }
+.dot-running { background: var(--accent); box-shadow: 0 0 0 3px var(--glow-accent); }
 .dot-disabled { background: var(--disabled); }
 
 a { color: inherit; text-decoration: none; }
@@ -100,6 +101,20 @@ a { color: inherit; text-decoration: none; }
   100% { transform: scale(1) rotate(0deg); opacity: 1; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+@keyframes orbit-dash { to { stroke-dashoffset: -80; } }
+@keyframes heartbeat {
+  0%, 100% { opacity: 0.24; transform: scale(1); }
+  45% { opacity: 0.7; transform: scale(1.18); }
+}
+@keyframes comet {
+  0% { opacity: 0.15; transform: scale(0.85); }
+  50% { opacity: 0.8; transform: scale(1.2); }
+  100% { opacity: 0.15; transform: scale(0.85); }
+}
+@keyframes star-drift {
+  from { background-position: 0 0, 0 0, 0 0; }
+  to { background-position: 90px 40px, -70px 120px, 0 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }

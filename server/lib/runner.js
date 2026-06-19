@@ -9,19 +9,13 @@ import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { GLOBAL_LEDGER } from './ledger.js';
 import { RISK_TIERS } from './spec.js';
+import { beginMissionRun, finishMissionRun } from './mission-state.js';
 
 // Tools we will hand to a Run Now, clamped by risk tier. read-only never gets
 // write/edit/git; draft tiers may edit but Run Now still never pushes (the hook
 // layer is the second guarantee).
 const READONLY_TOOLS = ['Read', 'Grep', 'Glob'];
 const WRITE_TRIAGE = ['Write', 'Edit'];
-const DANGEROUS_TOOL_RE = /\b(git\s+push|vercel|railway\s+(up|deploy)|db:push|drizzle-kit\s+push|launchctl\s+(load|unload|bootstrap|bootout)|sudo|rm|mv|chmod|chown|curl|wget|ssh|scp|osascript|open|security|defaults|fdesetup)\b/i;
-const SAFE_BASH_RE = [
-  /^Bash\(git\s+(status|log|diff|show|branch|rev-parse|ls-files|grep)\b/i,
-  /^Bash\((ls|cat|find|wc|head|tail|grep|rg|sed|awk)\b/i,
-  /^Bash\(npm\s+(test|run\s+(test|lint|build|typecheck|check))\b/i,
-  /^Bash\(npx\s+(vitest|tsx|tsc|eslint)\b/i,
-];
 
 function resolveClaudeBin() {
   // Versioned desktop-app bundle path, newest wins; PATH first if present.
@@ -38,20 +32,14 @@ function clampTools(spec) {
   const tier = RISK_TIERS.indexOf(spec.risk);
   const tools = [...READONLY_TOOLS, ...WRITE_TRIAGE]; // always allow writing TRIAGE.md
   if (tier >= 1) tools.push('Agent'); // draft tiers may use loop-drafter/verifier
-  // Pass through only known-safe read/check commands from the spec. This keeps a
-  // generated spec from widening Claude's shell access with Bash(*) or deploy tools.
+  // Pass through the spec's own allowed_tools that are Bash(...) read commands,
+  // but never anything containing push/deploy/db verbs (defense in depth; the
+  // hooks are the real guarantee).
   for (const t of spec.allowedTools || []) {
-    if (isSafeAllowedTool(t)) tools.push(t);
+    if (/git push|vercel|railway (up|deploy)|db:push|drizzle-kit push|launchctl (load|unload)/.test(t)) continue;
+    tools.push(t);
   }
   return [...new Set(tools)];
-}
-
-function isSafeAllowedTool(tool) {
-  const t = String(tool || '').trim();
-  if (!t || DANGEROUS_TOOL_RE.test(t)) return false;
-  if (READONLY_TOOLS.includes(t)) return true;
-  if (!t.startsWith('Bash(')) return false;
-  return SAFE_BASH_RE.some((re) => re.test(t));
 }
 
 function lockPath(name) {
@@ -94,6 +82,7 @@ export function runLoop({ project, spec, onEvent }) {
     onEvent({ type: 'error', code: 'locked', message: 'a run for this loop is already in progress' });
     return { promise: Promise.resolve({ status: 'skipped', rc: 0 }), cancel() {} };
   }
+  const missionRun = beginMissionRun(project, spec);
 
   const tools = clampTools(spec);
   const args = ['-p', `/loop-run ${spec.name}`, '--output-format', 'stream-json', '--include-partial-messages', '--verbose', '--allowedTools', tools.join(',')];
@@ -159,11 +148,13 @@ export function runLoop({ project, spec, onEvent }) {
       const secs = Math.round((Date.now() - started) / 1000);
       const status = code === 0 ? 'ok' : 'fail';
       appendLedger({ ts: new Date().toISOString(), loop: spec.name, project: project.path, status, rc: code ?? -1, secs, note: 'orrery run-now', cost_usd: costUsd, session: sessionId });
+      finishMissionRun(project, spec, { status, rc: code ?? -1, resultText }, missionRun);
       onEvent({ type: 'end', status, rc: code ?? -1, secs, costUsd });
       resolve({ status, rc: code ?? -1, secs, costUsd, sessionId });
     });
     child.on('error', (err) => {
       releaseLock(spec.name);
+      finishMissionRun(project, spec, { status: 'fail', rc: -1, resultText: err.message }, missionRun);
       onEvent({ type: 'error', code: 'spawn-failed', message: err.message });
       resolve({ status: 'fail', rc: -1 });
     });

@@ -50,7 +50,11 @@ Provide 3 to 6 questions, focused on what you genuinely could not determine from
 function proposePrompt(project, brief, answers) {
   const tiers = RISK_TIERS.join(' | ');
   const runtimes = RUNTIMES.join(' | ');
-  return `You are proposing automated "loops" for the project at ${project.path}. A loop is a small scheduled job that runs Claude headlessly to watch, check, or report on the project and writes its result to TRIAGE.md. Propose loops that fit the project's REAL purpose and REAL phase — not generic ones. If the project is still experimental/being-figured-out, prefer loops that help it LEARN (run its backtests/tests and report whether things are working/holding up) over loops that merely guard finished rules. Never propose anything that touches the "never" items.
+  return `You are proposing automated "loops" for the project at ${project.path}. A loop is a small scheduled job that runs Claude headlessly to watch, check, build toward a finite goal, or report on the project and writes its result to TRIAGE.md. Propose loops that fit the project's REAL purpose and REAL phase — not generic ones. If the project is still experimental/being-figured-out, prefer loops that help it LEARN (run its backtests/tests and report whether things are working/holding up) over loops that merely guard finished rules. Never propose anything that touches the "never" items.
+
+There are two kinds of loops:
+- finite: a mission with a specific ending. It eventually writes DONE to TRIAGE.md and marks .claude/loops/<name>.state.json as complete.
+- ongoing: a monitor/check/guard that should keep running forever. It never writes DONE; it updates health, evidence, and blockers.
 
 THE OWNER'S BRIEF:\n${brief}\n\nTHE OWNER'S ANSWERS & CORRECTIONS:\n${answers || '(none provided)'}
 
@@ -63,6 +67,7 @@ Return ONLY a JSON object, no prose around it:
       "cadence": "<human cadence, e.g. 'weekdays 07:00' or 'weekly Sunday 09:00' or 'nightly 02:00'>",
       "risk": "<${tiers}>",
       "runtime": "<${runtimes} — use 'launchd' unless there is a clear reason>",
+      "goal_type": "<finite | ongoing>",
       "spec": "<the FULL loop spec as markdown in EXACTLY this format>"
     }
   ]
@@ -76,10 +81,15 @@ risk: <tier>
 model: haiku
 allowed_tools: <comma list — read-only loops get Read,Grep,Glob,Write,Edit plus only the exact Bash(...) commands the task runs>
 timeout_s: 900
+goal_type: <finite|ongoing>
+goal_label: <short plain-English mission>
 
-TASK: <numbered, concrete steps the loop performs, ending by writing an OK or ACTION entry to TRIAGE.md>
+TASK: <numbered, concrete steps the loop performs. It must update .claude/loops/<name>.state.json at the start, after meaningful progress, and when blocked. It must end by writing an OK/ACTION/WARN entry to TRIAGE.md; finite loops write DONE only when the DONE WHEN criteria are truly satisfied.>
+DONE WHEN: <for finite loops only: bullet or numbered criteria that prove the mission is complete>
+HEALTHY WHEN: <for ongoing loops only: bullet or numbered criteria that prove the loop is healthy>
+PROGRESS SIGNALS: <observable evidence Orrery should use to understand movement>
 may do: <its narrow scope>
-never: <hard limits — inherit every "never touch" item from the brief verbatim>
+never: <hard limits — inherit every "never touch" item from the brief verbatim. Ongoing loops never write DONE. Finite loops must not claim DONE unless every DONE WHEN item is met.>
 
 Propose 1 to 3 loops, best first. Born read-only unless the phase clearly warrants more.`;
 }

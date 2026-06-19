@@ -4,7 +4,7 @@
 
 import { serve } from '@hono/node-server';
 import { readFileSync, existsSync, statSync, realpathSync } from 'node:fs';
-import { join, dirname, extname, normalize, sep } from 'node:path';
+import { join, dirname, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn, spawnSync } from 'node:child_process';
 import { loadConfig, rotateToken } from '../server/config.js';
@@ -61,20 +61,16 @@ const { app, watcher } = createApp(config);
 // routes fall back to index.html. API routes already handled above.
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.json': 'application/json', '.woff2': 'font/woff2', '.png': 'image/png', '.ico': 'image/x-icon' };
 const REAL_DIST = existsSync(DIST) ? realpathSync(DIST) : DIST;
-function withinDir(parent, child) {
-  return child === parent || child.startsWith(parent + sep);
-}
 app.get('/*', (c) => {
   if (!existsSync(DIST)) return c.text('Orrery API is running. Build the UI with `npm run build` (or dev with `npm run dev:web`). API health: /api/health', 200);
-  let rel;
-  try { rel = decodeURIComponent(new URL(c.req.url).pathname); } catch { return c.text('bad path', 400); }
+  let rel = decodeURIComponent(new URL(c.req.url).pathname);
   let file = normalize(join(DIST, rel));
-  if (!withinDir(DIST, file)) return c.text('forbidden', 403); // lexical traversal guard
+  if (!file.startsWith(DIST)) return c.text('forbidden', 403); // lexical traversal guard
   if (!existsSync(file) || statSync(file).isDirectory()) file = join(DIST, 'index.html');
   if (!existsSync(file)) return c.text('build the frontend: npm run build', 200);
   // Resolve symlinks and re-check containment so a link inside dist can't escape it.
   const real = realpathSync(file);
-  if (!withinDir(REAL_DIST, real)) return c.text('forbidden', 403);
+  if (!real.startsWith(REAL_DIST)) return c.text('forbidden', 403);
   const body = readFileSync(real);
   return c.body(body, 200, { 'content-type': MIME[extname(real)] || 'application/octet-stream' });
 });

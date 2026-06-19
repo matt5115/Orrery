@@ -8,10 +8,16 @@ risk: read-only
 model: haiku
 allowed_tools: Read,Grep,Glob,Bash(npx tsx scripts/options-test-auditor.ts)
 timeout_s: 900
+goal_type: ongoing
+goal_label: Keep the auditor healthy
 
 TASK: Run both options-engine test suites and report to TRIAGE.md.
+HEALTHY WHEN:
+- both suites pass
+PROGRESS SIGNALS:
+- test count
 may do: run the two test commands; write TRIAGE.md entry.
-never: Never push, never commit, never deploy without explicit human approval.
+never: Never push, never commit, never deploy without Matthew saying so.
 `;
 
 describe('spec parse', () => {
@@ -23,12 +29,16 @@ describe('spec parse', () => {
     expect(s.risk).toBe('read-only');
     expect(s.model).toBe('haiku');
     expect(s.timeoutS).toBe(900);
+    expect(s.goalType).toBe('ongoing');
+    expect(s.goalLabel).toBe('Keep the auditor healthy');
     expect(s.allowedTools).toContain('Read');
     expect(s.allowedTools).toContain('Bash(npx tsx scripts/options-test-auditor.ts)');
   });
   it('extracts body sections', () => {
     const s = parse(SAMPLE);
     expect(s.task).toMatch(/Run both options-engine/);
+    expect(s.healthyWhen).toMatch(/both suites pass/);
+    expect(s.progressSignals).toMatch(/test count/);
     expect(s.never).toMatch(/Never push, never commit/);
   });
 });

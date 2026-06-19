@@ -5,15 +5,14 @@
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { readFileSync, writeFileSync, existsSync, renameSync, mkdirSync, unlinkSync, readdirSync, realpathSync } from 'node:fs';
-import { join, dirname, sep } from 'node:path';
+import { join, dirname, relative, isAbsolute } from 'node:path';
 import { homedir } from 'node:os';
-import chokidar from 'chokidar';
 
 import { hostOriginGuard, authGuard, jsonOnlyGuard, gate, issueConfirm, securityHeaders } from './middleware.js';
 import { discover } from './lib/discovery.js';
 import { buildFleet } from './lib/fleet.js';
 import { parse as parseSpec, changeRisk, serialize } from './lib/spec.js';
-import { parseTriage, moveEntry } from './lib/triage.js';
+import { parseTriage, moveEntry, withSuperseded } from './lib/triage.js';
 import { readLedger, costToday, recentFor } from './lib/ledger.js';
 import { parseCadence, nextRuns as cadenceNextRuns } from './lib/cadence.js';
 import * as launchd from './lib/scheduler/launchd.js';
@@ -26,14 +25,39 @@ import { expandHome, projectId as makeProjectId } from './lib/discovery.js';
 import { statSync } from 'node:fs';
 
 const KILL_SWITCH = join(homedir(), '.claude', 'loops', 'DISABLED');
-const LOOP_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
-function isValidLoopName(name) {
-  return LOOP_NAME_RE.test(String(name || ''));
+function isInside(parent, child) {
+  const rel = relative(parent, child);
+  return rel === '' || (!!rel && !rel.startsWith('..') && !isAbsolute(rel));
 }
 
-function isWithinDir(parent, child) {
-  return child === parent || child.startsWith(parent + sep);
+function browseRoots(config, home) {
+  const roots = [];
+  const candidates = [
+    ...(config.roots || []),
+    join(home, 'Documents', 'Code'),
+    join(home, 'Documents'),
+    home,
+  ];
+  for (const candidate of candidates) {
+    try {
+      const real = realpathSync(expandHome(String(candidate)));
+      if (isInside(home, real) && !roots.includes(real)) roots.push(real);
+    } catch { /* missing or unreadable root */ }
+  }
+  return roots.length ? roots : [home];
+}
+
+function resolveBrowseDir(input, roots, home) {
+  let dir = input ? expandHome(input) : roots[0];
+  try {
+    if (!dir || !existsSync(dir)) dir = roots[0] || home;
+    dir = realpathSync(dir);
+    if (!isInside(home, dir)) return home;
+    return dir;
+  } catch {
+    return roots[0] || home;
+  }
 }
 
 export function createApp(config) {
@@ -50,26 +74,17 @@ export function createApp(config) {
   // --- global file-watch SSE bus -------------------------------------------
   const busListeners = new Set();
   function broadcast(msg) { for (const fn of busListeners) fn(msg); }
-  const runs = new RunRegistry(broadcast);
+  const runs = new RunRegistry((msg) => {
+    if (msg?.type === 'run-state' && msg.state && msg.state !== 'running') refreshLedger();
+    broadcast(msg);
+  });
   const jobs = new JobRegistry();
 
-  const watchPaths = [
-    ...projects.map((p) => join(p.path, '.claude', 'loops')),
-    ...projects.map((p) => join(p.path, 'TRIAGE.md')),
-    join(homedir(), '.claude', 'loops', 'ledger.jsonl'),
-    KILL_SWITCH,
-  ].filter(existsSync);
-  const watcher = chokidar.watch(watchPaths, { ignoreInitial: true, depth: 1 });
-  let debounce;
-  watcher.on('all', (event, path) => {
-    clearTimeout(debounce);
-    debounce = setTimeout(() => {
-      if (path.endsWith('ledger.jsonl')) { refreshLedger(); broadcast({ type: 'ledger' }); }
-      else if (path.endsWith('TRIAGE.md')) broadcast({ type: 'triage' });
-      else if (path.includes('DISABLED')) broadcast({ type: 'killswitch' });
-      else { rediscover(); broadcast({ type: 'loops' }); }
-    }, 250);
-  });
+  // The UI polls the read endpoints, and mutating routes broadcast their own
+  // changes. Avoid starting a filesystem watcher before HTTP binds: on macOS
+  // LaunchDaemons, file-watch setup can block on project directories and make the
+  // site look down even though the process is alive.
+  const watcher = { close: async () => {} };
 
   // --- middleware -----------------------------------------------------------
   app.use('*', securityHeaders());
@@ -79,31 +94,11 @@ export function createApp(config) {
 
   const ok = (c, data) => c.json(data);
   function findProject(id) { return projectById()[id]; }
-  function configuredRoots() {
-    const roots = config.roots?.length ? config.roots : [join(homedir(), 'Documents', 'Code')];
-    const real = [];
-    for (const root of roots) {
-      try {
-        const abs = expandHome(root);
-        if (existsSync(abs)) real.push(realpathSync(abs));
-      } catch { /* ignore unreadable roots */ }
-    }
-    return real;
-  }
-  function isAllowedProjectPath(abs) {
-    try {
-      const real = realpathSync(abs);
-      return configuredRoots().some((root) => isWithinDir(root, real));
-    } catch {
-      return false;
-    }
-  }
   function loadSpec(project, name) {
-    if (!isValidLoopName(name)) return null;
     const path = join(project.path, '.claude', 'loops', `${name}.md`);
     if (!existsSync(path)) return null;
     const spec = parseSpec(readFileSync(path, 'utf8'));
-    spec.name = name;
+    if (!spec.name) spec.name = name;
     return { spec, path };
   }
   function runPreview(project, spec) {
@@ -138,47 +133,36 @@ export function createApp(config) {
     const body = await c.req.json().catch(() => ({}));
     const abs = expandHome(String(body.path || '').trim());
     if (!abs || !existsSync(abs)) return c.json({ error: 'path not found on this machine', code: 'no-path' }, 400);
-    let real;
-    try {
-      real = realpathSync(abs);
-      if (!statSync(real).isDirectory()) return c.json({ error: 'not a directory' }, 400);
-    } catch {
-      return c.json({ error: 'cannot stat path' }, 400);
-    }
-    if (!isAllowedProjectPath(real)) {
-      return c.json({ error: 'project must be inside one of the configured roots', code: 'outside-roots' }, 403);
-    }
-    mkdirSync(join(real, '.claude', 'loops'), { recursive: true });
-    if (!(config.projects || []).includes(real)) { config.projects = [...(config.projects || []), real]; saveConfig(config); }
+    try { if (!statSync(abs).isDirectory()) return c.json({ error: 'not a directory' }, 400); } catch { return c.json({ error: 'cannot stat path' }, 400); }
+    mkdirSync(join(abs, '.claude', 'loops'), { recursive: true });
+    if (!(config.projects || []).includes(abs)) { config.projects = [...(config.projects || []), abs]; saveConfig(config); }
     rediscover();
     broadcast({ type: 'loops' });
-    return ok(c, { id: makeProjectId(real), path: real });
+    return ok(c, { id: makeProjectId(abs), path: abs });
   });
 
-  // Browse folders on this machine for the picker. Lists directory
+  // Browse folders on THIS machine (marcus) for the picker. Lists directory
   // names only, rooted at the home tree, so the UI can click through to a project.
   app.get('/api/fs/list', (c) => {
     const home = realpathSync(homedir());
-    let dir;
-    try {
-      const q = c.req.query('path');
-      dir = q ? expandHome(q) : join(home, 'Documents', 'Code');
-      if (!existsSync(dir)) dir = home;
-      dir = realpathSync(dir);
-      if (!dir.startsWith(home)) dir = home; // never escape the home subtree
-    } catch { dir = home; }
+    const roots = browseRoots(config, home);
+    const dir = resolveBrowseDir(c.req.query('path'), roots, home);
     let entries = [];
+    let error = null;
     try {
       entries = readdirSync(dir, { withFileTypes: true })
-        .filter((e) => (e.isDirectory() || e.isSymbolicLink()) && !e.name.startsWith('.') && e.name !== 'node_modules')
+        .filter((e) => e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules')
         .map((e) => {
           const full = join(dir, e.name);
-          const isProject = existsSync(join(full, '.claude')) || existsSync(join(full, 'package.json')) || existsSync(join(full, '.git'));
+          let isProject = false;
+          try {
+            isProject = existsSync(join(full, '.claude')) || existsSync(join(full, 'package.json')) || existsSync(join(full, '.git'));
+          } catch { /* unreadable child */ }
           return { name: e.name, path: full, isProject };
         })
         .sort((a, b) => (b.isProject - a.isProject) || a.name.localeCompare(b.name));
-    } catch { /* unreadable dir */ }
-    return ok(c, { path: dir, parent: dir === home ? null : dirname(dir), home, entries });
+    } catch (e) { error = e?.code || 'unreadable'; }
+    return ok(c, { path: dir, parent: dir === home ? null : dirname(dir), home, roots, entries, error });
   });
 
   // --- jobs (Understand / Propose progress) ---------------------------------
@@ -250,7 +234,7 @@ export function createApp(config) {
 
   app.get('/api/loops', (c) => {
     launchd.loadedLabels(); // warm cache once
-    return ok(c, buildFleet(projects));
+    return ok(c, buildFleet(projects, { activeRuns: runs.activeMap() }));
   });
 
   app.get('/api/loops/:id/:name', (c) => {
@@ -258,18 +242,18 @@ export function createApp(config) {
     if (!p) return c.json({ error: 'no project' }, 404);
     const loaded = loadSpec(p, c.req.param('name'));
     if (!loaded) return c.json({ error: 'no loop' }, 404);
-    const fleet = buildFleet([{ ...p, specs: [{ name: loaded.spec.name, path: loaded.path }] }]);
+    const fleet = buildFleet([{ ...p, specs: [{ name: loaded.spec.name, path: loaded.path }] }], { activeRuns: runs.activeMap() });
     return ok(c, { ...fleet[0], raw: readFileSync(loaded.path, 'utf8') });
   });
 
   // --- KPIs -----------------------------------------------------------------
   app.get('/api/kpis', (c) => {
-    const fleet = buildFleet(projects);
+    const fleet = buildFleet(projects, { activeRuns: runs.activeMap() });
     const ledger = globalThis.__orreryLedgerCache || [];
     const today = new Date().toISOString().slice(0, 10);
     const triageActions = projects.reduce((n, p) => {
       const raw = existsSync(join(p.path, 'TRIAGE.md')) ? readFileSync(join(p.path, 'TRIAGE.md'), 'utf8') : '';
-      return n + parseTriage(raw, p.id).entries.filter((e) => e.section === 'active' && e.verdict === 'ACTION').length;
+      return n + withSuperseded(parseTriage(raw, p.id).entries).filter((e) => e.section === 'active' && e.verdict === 'ACTION' && !e.superseded).length;
     }, 0);
     return ok(c, {
       loopsLive: fleet.filter((l) => !l.disabled && l.scheduler?.loaded).length,
@@ -286,7 +270,7 @@ export function createApp(config) {
     const all = [];
     for (const p of projects) {
       const raw = existsSync(join(p.path, 'TRIAGE.md')) ? readFileSync(join(p.path, 'TRIAGE.md'), 'utf8') : '';
-      all.push(...parseTriage(raw, p.id).entries.map((e) => ({ ...e, projectName: p.name, _block: undefined })));
+      all.push(...withSuperseded(parseTriage(raw, p.id).entries).map((e) => ({ ...e, projectName: p.name, _block: undefined })));
     }
     all.sort((a, b) => (b.ts > a.ts ? 1 : -1));
     return ok(c, all);
@@ -382,11 +366,8 @@ export function createApp(config) {
   app.post('/api/loops/:id/:name/set-disabled', async (c) => {
     const p = findProject(c.req.param('id'));
     if (!p) return c.json({ error: 'no project' }, 404);
-    const name = c.req.param('name');
-    const loaded = loadSpec(p, name);
-    if (!loaded) return c.json({ error: 'no loop' }, 404);
     const disabled = (await c.req.json().catch(() => ({}))).disabled;
-    const marker = join(p.path, '.claude', 'loops', `${name}.disabled`);
+    const marker = join(p.path, '.claude', 'loops', `${c.req.param('name')}.disabled`);
     if (disabled) writeFileSync(marker, 'disabled by orrery\n');
     else if (existsSync(marker)) unlinkSync(marker);
     broadcast({ type: 'loops', project: p.id });

@@ -2,13 +2,13 @@ import { describe, it, expect } from 'vitest';
 import { parse } from '../server/lib/spec.js';
 import { buildPreflight } from '../server/lib/preflight.js';
 
-const PROJECT = { id: 'example-project', name: 'Example Project', path: '/tmp/example-project' };
+const PROJECT = { id: 'sample-project', name: 'Sample Project', path: '/Users/example/sample-project' };
 const PREVIEW = {
-  summary: 'cp plist -> ~/Library/LaunchAgents && launchctl load (com.loop.example-project.daily-guard)',
-  detail: '<plist><dict><key>Label</key><string>com.loop.example-project.daily-guard</string></dict></plist>',
+  summary: 'cp plist -> ~/Library/LaunchAgents && launchctl load (com.loop.sample-project.daily-health-check)',
+  detail: '<plist><dict><key>Label</key><string>com.loop.sample-project.daily-health-check</string></dict></plist>',
 };
 const NOW = new Date('2026-06-16T12:00:00.000Z');
-const SPEC = parse(`# loop: daily-guard
+const SPEC = parse(`# loop: daily-health-check
 cadence: daily 07:00
 runtime: launchd
 risk: draft-local
@@ -28,7 +28,7 @@ function preflight(ledgerEntries = [], spec = SPEC) {
 describe('buildPreflight', () => {
   it('passes when the latest rehearsal is ok', () => {
     const out = preflight([
-      { ts: '2026-06-16T11:00:00.000Z', loop: 'daily-guard', project: PROJECT.path, status: 'ok', secs: 18, note: 'orrery run-now', cost_usd: 0.01 },
+      { ts: '2026-06-16T11:00:00.000Z', loop: 'daily-health-check', project: PROJECT.path, status: 'ok', secs: 18, note: 'orrery run-now', cost_usd: 0.01 },
     ]);
 
     expect(out.kind).toBe('preflight');
@@ -52,9 +52,8 @@ describe('buildPreflight', () => {
 
   it('blocks when the latest rehearsal failed', () => {
     const out = preflight([
-      { ts: '2026-06-16T10:00:00.000Z', loop: 'daily-guard', project: PROJECT.path, status: 'ok' },
-      { ts: '2026-06-16T10:00:00.000Z', loop: 'daily-guard', project: PROJECT.path, status: 'ok' },
-      { ts: '2026-06-16T11:00:00.000Z', loop: 'daily-guard', project: PROJECT.path, status: 'fail' },
+      { ts: '2026-06-16T10:00:00.000Z', loop: 'daily-health-check', project: PROJECT.path, status: 'ok' },
+      { ts: '2026-06-16T11:00:00.000Z', loop: 'daily-health-check', project: PROJECT.path, status: 'fail' },
     ]);
 
     expect(out.status).toBe('blocked');
@@ -64,7 +63,7 @@ describe('buildPreflight', () => {
   });
 
   it('blocks when the may do section is missing', () => {
-    const spec = parse(`# loop: daily-guard
+    const spec = parse(`# loop: daily-health-check
 cadence: daily 07:00
 runtime: launchd
 risk: read-only
@@ -75,14 +74,14 @@ timeout_s: 900
 TASK: Check something.
 never: Never write files.
 `);
-    const out = preflight([{ ts: '2026-06-16T11:00:00.000Z', loop: 'daily-guard', project: PROJECT.path, status: 'ok' }], spec);
+    const out = preflight([{ ts: '2026-06-16T11:00:00.000Z', loop: 'daily-health-check', project: PROJECT.path, status: 'ok' }], spec);
 
     expect(out.canLaunch).toBe(false);
     expect(out.blockingIssues).toContain('Loop spec is missing a may do section.');
   });
 
   it('blocks when the never section is missing', () => {
-    const spec = parse(`# loop: daily-guard
+    const spec = parse(`# loop: daily-health-check
 cadence: daily 07:00
 runtime: launchd
 risk: read-only
@@ -93,7 +92,7 @@ timeout_s: 900
 TASK: Check something.
 may do: read local files.
 `);
-    const out = preflight([{ ts: '2026-06-16T11:00:00.000Z', loop: 'daily-guard', project: PROJECT.path, status: 'ok' }], spec);
+    const out = preflight([{ ts: '2026-06-16T11:00:00.000Z', loop: 'daily-health-check', project: PROJECT.path, status: 'ok' }], spec);
 
     expect(out.canLaunch).toBe(false);
     expect(out.blockingIssues).toContain('Loop spec is missing a never section.');
@@ -101,7 +100,7 @@ may do: read local files.
 
   it('carries through launchd preview fields', () => {
     const out = preflight([
-      { ts: '2026-06-16T11:00:00.000Z', loop: 'daily-guard', project: PROJECT.path, status: 'ok' },
+      { ts: '2026-06-16T11:00:00.000Z', loop: 'daily-health-check', project: PROJECT.path, status: 'ok' },
     ]);
 
     expect(out.scheduleCommand).toBe(PREVIEW.summary);
@@ -109,7 +108,7 @@ may do: read local files.
   });
 
   it('does not classify negated may-do fragments as allowed writes', () => {
-    const spec = parse(`# loop: daily-guard
+    const spec = parse(`# loop: daily-health-check
 cadence: daily 07:00
 runtime: launchd
 risk: draft-local
@@ -121,7 +120,7 @@ TASK: Check memory health.
 may do: Read memory.sqlite (read-only via sqlite3; never write to it); write TRIAGE.md.
 never: Never send messages.
 `);
-    const out = preflight([{ ts: '2026-06-16T11:00:00.000Z', loop: 'daily-guard', project: PROJECT.path, status: 'ok' }], spec);
+    const out = preflight([{ ts: '2026-06-16T11:00:00.000Z', loop: 'daily-health-check', project: PROJECT.path, status: 'ok' }], spec);
 
     expect(out.allowedWrites).toEqual(['write TRIAGE.md.']);
     expect(out.neverList).toContain('never write to it)');

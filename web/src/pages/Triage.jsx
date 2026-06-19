@@ -13,8 +13,10 @@ export default function Triage() {
   const [pending, setPending] = useState({}); // id -> {verdict, timer}
 
   const active = triage.filter((e) => e.section === 'active' && !pending[e.id]);
-  const actions = active.filter((e) => e.verdict === 'ACTION');
-  const rest = active.filter((e) => e.verdict !== 'ACTION');
+  const actions = active.filter((e) => e.verdict === 'ACTION' && !e.superseded);
+  const superseded = active.filter((e) => e.verdict === 'ACTION' && e.superseded);
+  const completed = active.filter((e) => e.verdict === 'DONE');
+  const rest = active.filter((e) => e.verdict !== 'ACTION' && e.verdict !== 'DONE');
 
   function verdictWithUndo(entry, verdict) {
     const timer = setTimeout(async () => {
@@ -53,6 +55,18 @@ export default function Triage() {
         </Section>
       )}
 
+      {superseded.length > 0 && (
+        <Section title="Superseded actions">
+          {superseded.map((e) => <Entry key={e.id} e={e} onVerdict={verdictWithUndo} stale />)}
+        </Section>
+      )}
+
+      {completed.length > 0 && (
+        <Section title="Completed">
+          {completed.map((e) => <Entry key={e.id} e={e} onVerdict={verdictWithUndo} />)}
+        </Section>
+      )}
+
       <Section title="Recent">
         {rest.length ? rest.map((e) => <Entry key={e.id} e={e} onVerdict={verdictWithUndo} />)
           : <div style={{ color: 'var(--text-faint)', fontSize: 14, padding: 8 }}>Inbox zero. The fleet found nothing that needs you.</div>}
@@ -70,14 +84,16 @@ function Section({ title, accent, children }) {
   );
 }
 
-function Entry({ e, onVerdict, expanded }) {
+function Entry({ e, onVerdict, expanded, stale }) {
   const [open, setOpen] = useState(!!expanded);
+  const left = stale ? '3px solid var(--warn)' : e.verdict === 'ACTION' ? '3px solid var(--action)' : e.verdict === 'DONE' ? '3px solid var(--ok)' : '1px solid var(--hairline)';
   return (
-    <div className="card" style={{ padding: 14, borderLeft: e.verdict === 'ACTION' ? '3px solid var(--action)' : '1px solid var(--hairline)' }}>
+    <div className="card" style={{ padding: 14, borderLeft: left, opacity: stale ? 0.78 : 1 }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }} onClick={() => setOpen((o) => !o)}>
         <StatusChip verdict={e.verdict} />
         <Link to={`/loops/${e.project}/${e.loop}`} onClick={(ev) => ev.stopPropagation()} style={{ fontWeight: 600, fontSize: 14 }}>{e.loop}</Link>
         <span className="mono" style={{ fontSize: 12, color: 'var(--text-faint)' }}>{e.projectName}</span>
+        {stale && <span className="mono" style={{ fontSize: 11, color: 'var(--warn)' }}>superseded</span>}
         <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--text-faint)' }}>{relTime(e.ts)}</span>
       </div>
       {open && (
@@ -85,7 +101,7 @@ function Entry({ e, onVerdict, expanded }) {
           <pre className="mono" style={{ fontSize: 12.5, color: 'var(--text-dim)', whiteSpace: 'pre-wrap', margin: '12px 0 0', lineHeight: 1.6 }}>{e.body}</pre>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
             <button onClick={() => onVerdict(e, 'accept')} style={{ ...vBtn, color: 'var(--ok)', borderColor: 'var(--ok)' }}>✓ Accept</button>
-            <button onClick={() => onVerdict(e, 'reject')} style={{ ...vBtn, color: 'var(--action)', borderColor: 'var(--action)' }}>✕ Reject</button>
+            <button onClick={() => onVerdict(e, 'reject')} style={{ ...vBtn, color: stale ? 'var(--warn)' : 'var(--action)', borderColor: stale ? 'var(--warn)' : 'var(--action)' }}>{stale ? 'Reject stale' : '✕ Reject'}</button>
           </div>
         </>
       )}

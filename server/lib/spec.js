@@ -12,12 +12,17 @@
 //   model: haiku | sonnet | opus
 //   allowed_tools: <comma list>
 //   timeout_s: <int>
+//   goal_type: finite | ongoing
+//   goal_label: <short plain-English mission>
 //   <blank>
 //   TASK: ...
+//   DONE WHEN: ...
+//   HEALTHY WHEN: ...
+//   PROGRESS SIGNALS: ...
 //   may do: ...
 //   never: ...
 
-export const HEADER_KEYS = ['cadence', 'runtime', 'risk', 'model', 'allowed_tools', 'timeout_s'];
+export const HEADER_KEYS = ['cadence', 'runtime', 'risk', 'model', 'allowed_tools', 'timeout_s', 'goal_type', 'goal_label'];
 export const RISK_TIERS = ['read-only', 'draft-local', 'draft-pr'];
 export const RUNTIMES = ['launchd', 'schedule', 'github-actions', 'interactive'];
 export const MODELS = ['haiku', 'sonnet', 'opus', 'fable'];
@@ -32,7 +37,7 @@ function splitTools(value) {
 
 function extractSection(lines, label) {
   // Body sections start with "LABEL:" and run until the next known section or EOF.
-  const markers = ['TASK', 'may do', 'never'];
+  const markers = ['TASK', 'DONE WHEN', 'HEALTHY WHEN', 'PROGRESS SIGNALS', 'may do', 'never'];
   const startIdx = lines.findIndex((l) => l.toLowerCase().startsWith(label.toLowerCase() + ':'));
   if (startIdx === -1) return null;
   const first = lines[startIdx].slice(label.length + 1).trim();
@@ -76,7 +81,12 @@ export function parse(raw) {
     model: header.model ?? 'sonnet',
     allowedTools: splitTools(header.allowed_tools),
     timeoutS: header.timeout_s ? parseInt(header.timeout_s, 10) : null,
+    goalType: header.goal_type ?? null,
+    goalLabel: header.goal_label ?? null,
     task: extractSection(lines, 'TASK'),
+    doneWhen: extractSection(lines, 'DONE WHEN'),
+    healthyWhen: extractSection(lines, 'HEALTHY WHEN'),
+    progressSignals: extractSection(lines, 'PROGRESS SIGNALS'),
     mayDo: extractSection(lines, 'may do'),
     never: extractSection(lines, 'never'),
     raw,
@@ -126,8 +136,24 @@ export function serialize(spec) {
 }
 
 // Canonical render for brand-new specs (the wizard path).
-export function render({ name, cadence, runtime = 'launchd', risk = 'read-only', model = 'sonnet', allowedTools = [], timeoutS = 900, task = '', mayDo = '', never = '' }) {
-  return [
+export function render({
+  name,
+  cadence,
+  runtime = 'launchd',
+  risk = 'read-only',
+  model = 'sonnet',
+  allowedTools = [],
+  timeoutS = 900,
+  goalType,
+  goalLabel,
+  task = '',
+  doneWhen = '',
+  healthyWhen = '',
+  progressSignals = '',
+  mayDo = '',
+  never = '',
+}) {
+  const lines = [
     `# loop: ${name}`,
     `cadence: ${cadence}`,
     `runtime: ${runtime}`,
@@ -135,10 +161,16 @@ export function render({ name, cadence, runtime = 'launchd', risk = 'read-only',
     `model: ${model}`,
     `allowed_tools: ${allowedTools.join(',')}`,
     `timeout_s: ${timeoutS}`,
-    '',
-    `TASK: ${task}`,
-    `may do: ${mayDo}`,
-    `never: ${never}`,
-    '',
-  ].join('\n');
+  ];
+  if (goalType) lines.push(`goal_type: ${goalType}`);
+  if (goalLabel) lines.push(`goal_label: ${goalLabel}`);
+  lines.push('');
+  lines.push(`TASK: ${task}`);
+  if (doneWhen) lines.push(`DONE WHEN: ${doneWhen}`);
+  if (healthyWhen) lines.push(`HEALTHY WHEN: ${healthyWhen}`);
+  if (progressSignals) lines.push(`PROGRESS SIGNALS: ${progressSignals}`);
+  lines.push(`may do: ${mayDo}`);
+  lines.push(`never: ${never}`);
+  lines.push('');
+  return lines.join('\n');
 }

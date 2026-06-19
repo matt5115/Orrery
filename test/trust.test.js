@@ -31,7 +31,7 @@ describe('Earned Orbit trust', () => {
     expect(t.promotable).toBe(false);
   });
 
-  it('NEVER reports promotable at the ceiling', () => {
+  it('NEVER reports promotable at the project ceiling', () => {
     const entries = ledger('x', Array(50).fill('ok'));
     const t = computeTrust({ loop: 'x', risk: 'draft-local', ceiling: 'draft-local', ledgerEntries: entries, accepted: 99, rejected: 0 });
     expect(t.atCeiling).toBe(true);

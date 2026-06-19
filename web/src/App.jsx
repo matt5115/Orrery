@@ -1,6 +1,6 @@
 // App.jsx — shell: top nav, routes, connection indicator.
 
-import { Routes, Route, NavLink } from 'react-router-dom';
+import { Routes, Route, NavLink, useLocation } from 'react-router-dom';
 import { useStore } from './store.js';
 import Fleet from './pages/Fleet.jsx';
 import LoopDetail from './pages/LoopDetail.jsx';
@@ -8,11 +8,14 @@ import Triage from './pages/Triage.jsx';
 import Understand from './pages/Understand.jsx';
 
 export default function App() {
-  const { connected, kpis } = useStore();
+  const { connected, kpis, error } = useStore();
+  const location = useLocation();
   const actions = kpis?.actionsWaiting || 0;
+  const status = connectionLabel(connected, error);
+  const isFleet = location.pathname === '/';
   return (
-    <div style={{ minHeight: '100vh' }}>
-      <header style={{ display: 'flex', alignItems: 'center', gap: 24, padding: '16px 28px', borderBottom: '1px solid var(--hairline)', position: 'sticky', top: 0, background: 'color-mix(in srgb, var(--bg) 88%, transparent)', backdropFilter: 'blur(8px)', zIndex: 50 }}>
+    <div style={{ minHeight: '100vh', height: isFleet ? '100vh' : undefined, overflow: isFleet ? 'hidden' : undefined }}>
+      <header style={{ display: 'flex', alignItems: 'center', gap: 24, height: 57, padding: '0 28px', borderBottom: '1px solid var(--hairline)', position: 'sticky', top: 0, background: 'color-mix(in srgb, var(--bg) 88%, transparent)', backdropFilter: 'blur(8px)', zIndex: 50 }}>
         <NavLink to="/" style={{ display: 'flex', alignItems: 'center', gap: 9, fontWeight: 700, fontSize: 16 }}>
           <Mark /> Orrery
         </NavLink>
@@ -21,12 +24,12 @@ export default function App() {
           <Tab to="/understand" label="Understand" />
           <Tab to="/triage" label="Triage" badge={actions} />
         </nav>
-        <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-faint)' }}>
+        <div title={error?.message || ''} style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: 'var(--text-faint)' }}>
           <span className="dot" style={{ width: 7, height: 7, background: connected ? 'var(--ok)' : 'var(--disabled)' }} />
-          {connected ? 'live' : 'connecting…'}
+          {status}
         </div>
       </header>
-      <main style={{ padding: '28px', maxWidth: 1280, margin: '0 auto' }}>
+      <main style={isFleet ? { height: 'calc(100vh - 57px)', overflow: 'hidden' } : { padding: '28px', maxWidth: 1280, margin: '0 auto' }}>
         <Routes>
           <Route path="/" element={<Fleet />} />
           <Route path="/understand" element={<Understand />} />
@@ -37,6 +40,14 @@ export default function App() {
       </main>
     </div>
   );
+}
+
+function connectionLabel(connected, error) {
+  if (connected) return 'live';
+  if (!error) return 'connecting…';
+  if (error.status === 401) return 'signed out';
+  if (error.status === 403) return 'blocked';
+  return 'offline';
 }
 
 function Tab({ to, label, badge }) {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseTriage, moveEntry, entryId } from '../server/lib/triage.js';
+import { parseTriage, moveEntry, withSuperseded } from '../server/lib/triage.js';
 
 const SAMPLE = `# TRIAGE
 
@@ -25,6 +25,28 @@ describe('parseTriage', () => {
     expect(active[0].loop).toBe('auditor-gate');
     expect(active[0].verdict).toBe('OK');
     expect(active[1].verdict).toBe('ACTION');
+  });
+  it('parses DONE entries', () => {
+    const raw = `# TRIAGE
+
+## 2026-06-12 09:00 — native-ui-parity — DONE
+- shipped build 28
+`;
+    const { entries } = parseTriage(raw, 'me');
+    expect(entries[0].verdict).toBe('DONE');
+  });
+  it('marks older ACTION entries superseded by newer OK or DONE', () => {
+    const raw = `# TRIAGE
+
+## 2026-06-12 09:00 — native-ui-parity — DONE
+- complete
+
+## 2026-06-11 09:00 — native-ui-parity — ACTION
+- old blocker
+`;
+    const { entries } = parseTriage(raw, 'me');
+    const marked = withSuperseded(entries);
+    expect(marked.find((e) => e.verdict === 'ACTION').superseded).toBe(true);
   });
 });
 

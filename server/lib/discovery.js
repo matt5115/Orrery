@@ -4,9 +4,9 @@
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, basename } from 'node:path';
 import { homedir } from 'node:os';
+import { spawnSync } from 'node:child_process';
 
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.next', 'venv', '.venv']);
-const LOOP_NAME_RE = /^[a-z0-9][a-z0-9-]*$/;
 
 export function expandHome(p) {
   if (p === '~') return homedir();
@@ -36,10 +36,15 @@ export function riskCeiling(projectDir) {
 function listLoopSpecs(projectDir) {
   const dir = join(projectDir, '.claude', 'loops');
   if (!existsSync(dir)) return [];
-  return readdirSync(dir)
-    .filter((f) => f.endsWith('.md'))
-    .filter((f) => LOOP_NAME_RE.test(f.replace(/\.md$/, '')))
-    .map((f) => ({ name: f.replace(/\.md$/, ''), path: join(dir, f) }));
+  const result = spawnSync('/usr/bin/find', [dir, '-maxdepth', '1', '-type', 'f', '-name', '*.md', '-print'], {
+    encoding: 'utf8',
+    timeout: 2000,
+  });
+  if (result.status !== 0 || result.error) return [];
+  return result.stdout
+    .split('\n')
+    .filter(Boolean)
+    .map((path) => ({ name: basename(path).replace(/\.md$/, ''), path }));
 }
 
 function loadPolicy(projectDir) {
@@ -52,13 +57,17 @@ function isLoopProject(dir) {
   return existsSync(join(dir, '.claude', 'loops'));
 }
 
-function scanRoot(root, depth = 2) {
+function scanRoot(root, depth = 1) {
   const found = [];
   function walk(dir, d) {
     if (d < 0) return;
+    if (isLoopProject(dir)) {
+      found.push(dir);
+      return;
+    }
+    if (d === 0) return;
     let entries;
     try { entries = readdirSync(dir, { withFileTypes: true }); } catch { return; }
-    if (isLoopProject(dir)) found.push(dir);
     for (const e of entries) {
       if (!e.isDirectory() || SKIP_DIRS.has(e.name) || (e.name.startsWith('.') && e.name !== '.claude')) continue;
       if (e.name === '.claude') continue;
@@ -75,13 +84,18 @@ export function discover({ roots = [], projects = [] } = {}) {
     const abs = expandHome(r);
     if (existsSync(abs)) dirs.add(abs);
   }
+  if (dirs.size > 0) return projectRecords([...dirs]);
   for (const r of roots) {
     const abs = expandHome(r);
     if (!existsSync(abs)) continue;
     for (const d of scanRoot(abs)) dirs.add(d);
   }
 
-  return [...dirs].map((dir) => {
+  return projectRecords([...dirs]);
+}
+
+function projectRecords(dirs) {
+  return dirs.map((dir) => {
     const specs = listLoopSpecs(dir);
     let lastActivityTs = 0;
     for (const s of specs) {

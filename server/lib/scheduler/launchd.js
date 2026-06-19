@@ -12,15 +12,6 @@ import { toCalendarInterval } from '../cadence.js';
 const RUN_LOOP = join(homedir(), '.claude', 'loops', 'bin', 'run-loop.sh');
 const LAUNCH_AGENTS = join(homedir(), 'Library', 'LaunchAgents');
 
-function xmlEscape(value) {
-  return String(value)
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
-}
-
 export function labelFor(project, name) {
   return `com.loop.${project.id}.${name}`;
 }
@@ -41,17 +32,27 @@ function findDraftPlist(project, name) {
 }
 
 let _loadedCache = { at: 0, labels: new Set() };
+function userLaunchdDomain() {
+  const uid = typeof process.getuid === 'function'
+    ? String(process.getuid())
+    : spawnSync('id', ['-u'], { encoding: 'utf8' }).stdout?.trim();
+  return uid ? `gui/${uid}` : null;
+}
+function addLabels(labels, stdout = '') {
+  for (const line of stdout.split('\n')) {
+    const label = line.trim().split(/\s+/).pop();
+    if (label && label.startsWith('com.loop.')) labels.add(label);
+  }
+}
 export function loadedLabels() {
   const now = Date.now();
   if (now - _loadedCache.at < 4000) return _loadedCache.labels;
-  const r = spawnSync('launchctl', ['list'], { encoding: 'utf8' });
   const labels = new Set();
-  if (r.status === 0 && r.stdout) {
-    for (const line of r.stdout.split('\n')) {
-      const label = line.trim().split(/\s+/).pop();
-      if (label && label.startsWith('com.loop.')) labels.add(label);
-    }
-  }
+  const r = spawnSync('launchctl', ['list'], { encoding: 'utf8' });
+  if (r.status === 0) addLabels(labels, r.stdout);
+  const domain = userLaunchdDomain();
+  const gui = domain ? spawnSync('launchctl', ['print', domain], { encoding: 'utf8' }) : null;
+  if (gui?.status === 0) addLabels(labels, gui.stdout);
   _loadedCache = { at: now, labels };
   return labels;
 }
@@ -72,21 +73,20 @@ export function generatePlist(project, name, model, { stdoutPath, stderrPath } =
     : '';
   const out = stdoutPath || join(project.path, '.claude', 'loops', `${name}.launchd.out`);
   const err = stderrPath || join(project.path, '.claude', 'loops', `${name}.launchd.err`);
-  const x = xmlEscape;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>${x(label)}</string>
+  <key>Label</key><string>${label}</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>${x(RUN_LOOP)}</string>
-    <string>${x(project.path)}</string>
-    <string>${x(name)}</string>
+    <string>${RUN_LOOP}</string>
+    <string>${project.path}</string>
+    <string>${name}</string>
   </array>
-${calXml}  <key>StandardOutPath</key><string>${x(out)}</string>
-  <key>StandardErrorPath</key><string>${x(err)}</string>
+${calXml}  <key>StandardOutPath</key><string>${out}</string>
+  <key>StandardErrorPath</key><string>${err}</string>
 </dict>
 </plist>
 `;
@@ -110,13 +110,31 @@ export function install(project, name, model) {
 }
 export function load(project, name) {
   const dest = installedPlistPath(project, name);
-  const r = spawnSync('launchctl', ['load', dest], { encoding: 'utf8' });
-  return { ok: r.status === 0, detail: (r.stderr || `launchctl load ${dest}`).trim() };
+  const domain = userLaunchdDomain();
+  const label = labelFor(project, name);
+  const r = domain
+    ? spawnSync('launchctl', ['bootstrap', domain, dest], { encoding: 'utf8' })
+    : spawnSync('launchctl', ['load', dest], { encoding: 'utf8' });
+  _loadedCache = { at: 0, labels: new Set() };
+  const loaded = loadedLabels().has(label);
+  if (r.status === 0 || loaded) return { ok: true, detail: `launchctl ${domain ? `bootstrap ${domain}` : 'load'} ${dest}` };
+  const fallback = spawnSync('launchctl', ['load', dest], { encoding: 'utf8' });
+  _loadedCache = { at: 0, labels: new Set() };
+  return { ok: fallback.status === 0 || loadedLabels().has(label), detail: (r.stderr || fallback.stderr || `launchctl load ${dest}`).trim() };
 }
 export function unload(project, name) {
   const dest = installedPlistPath(project, name);
-  const r = spawnSync('launchctl', ['unload', dest], { encoding: 'utf8' });
-  return { ok: r.status === 0, detail: (r.stderr || `launchctl unload ${dest}`).trim() };
+  const domain = userLaunchdDomain();
+  const label = labelFor(project, name);
+  const r = domain
+    ? spawnSync('launchctl', ['bootout', domain, dest], { encoding: 'utf8' })
+    : spawnSync('launchctl', ['unload', dest], { encoding: 'utf8' });
+  _loadedCache = { at: 0, labels: new Set() };
+  const unloaded = !loadedLabels().has(label);
+  if (r.status === 0 || unloaded) return { ok: true, detail: `launchctl ${domain ? `bootout ${domain}` : 'unload'} ${dest}` };
+  const fallback = spawnSync('launchctl', ['unload', dest], { encoding: 'utf8' });
+  _loadedCache = { at: 0, labels: new Set() };
+  return { ok: fallback.status === 0 || !loadedLabels().has(label), detail: (r.stderr || fallback.stderr || `launchctl unload ${dest}`).trim() };
 }
 
 export function previewInstall(project, name, model) {

@@ -138,11 +138,11 @@ function Stamp({ result, onClose }) {
 }
 
 function isOkResult(result) {
-  return result?.verdict === 'OK' || result?.verdict === 'ok';
+  return result?.verdict === 'OK' || result?.verdict === 'DONE' || result?.verdict === 'ok';
 }
 
 function deriveVerdict(text = '') {
-  const m = text.match(/—\s*(OK|WARN|ACTION|FAIL)\b/);
+  const m = text.match(/—\s*(OK|WARN|ACTION|FAIL|DONE)\b/);
   return m ? m[1] : 'OK';
 }
 

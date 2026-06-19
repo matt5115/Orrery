@@ -10,6 +10,7 @@
 
   __NODE__       absolute path to node on the remote (run `zsh -lc 'which node'`)
   __REPO__       absolute path to the orrery repo on the remote (e.g. /Users/you/orrery)
+  __TAILSCALE_IP__ the remote Mac's Tailscale IP, e.g. 100.x.y.z
   __USER__       the remote username (for the PATH/HOME, optional)
 -->
 <plist version="1.0">
@@ -19,7 +20,7 @@
   <array>
     <string>__NODE__</string>
     <string>__REPO__/bin/orrery.js</string>
-    <string>--tailscale</string>
+    <string>--host=__TAILSCALE_IP__</string>
     <string>--no-open</string>
   </array>
   <key>WorkingDirectory</key><string>__REPO__</string>

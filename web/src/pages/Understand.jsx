@@ -3,7 +3,7 @@
 // brief and answer/correct (Align) -> see loops proposed for its real phase ->
 // build the ones you want. Understanding before automation.
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
@@ -182,7 +182,7 @@ function Pick({ projects, path, setPath, onAdd, onPick }) {
       <div style={{ fontSize: 12, color: 'var(--text-faint)' }}>
         {typing ? (
           <div className="card" style={{ padding: 14, display: 'flex', gap: 10 }}>
-            <input className="mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="~/Documents/Code/example-project"
+            <input className="mono" value={path} onChange={(e) => setPath(e.target.value)} placeholder="~/Documents/Code/my-project"
               onKeyDown={(e) => e.key === 'Enter' && path.trim() && onAdd()}
               style={{ flex: 1, padding: '9px 12px', borderRadius: 10, border: '1px solid var(--hairline)', background: 'var(--bg)', color: 'var(--text)', fontSize: 13 }} />
             <button onClick={() => path.trim() && onAdd()} disabled={!path.trim()} style={primary(!path.trim())}>Go →</button>
@@ -206,46 +206,130 @@ function Pick({ projects, path, setPath, onAdd, onPick }) {
   );
 }
 
-// A Finder-like folder browser over the server filesystem. Click a folder to go in;
-// "Understand this folder" runs on wherever you are. Project-looking folders are
-// flagged so you know where to go.
+// A Finder-like folder browser over marcus's filesystem.
 function FolderPicker({ onChoose }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState(null);
+  const requestId = useRef(0);
 
   function load(path) {
+    const id = ++requestId.current;
     setLoading(true); setErr(null);
-    api.fsList(path).then((d) => { setData(d); setLoading(false); }).catch((e) => { setErr(e); setLoading(false); });
+    api.fsList(path)
+      .then((d) => {
+        if (id !== requestId.current) return;
+        setData(d);
+        if (d?.error) setErr(new Error(`Could not read ${d.path || 'that folder'} (${d.error}).`));
+        setLoading(false);
+      })
+      .catch((e) => {
+        if (id !== requestId.current) return;
+        setErr(e);
+        setLoading(false);
+      });
   }
   useEffect(() => { load(); }, []);
 
   const cur = data?.path || '';
   const curName = cur.split('/').filter(Boolean).pop() || cur;
+  const entryCount = data?.entries?.length ?? 0;
+  const roots = data?.roots || [];
   return (
     <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid var(--hairline)' }}>
         <button onClick={() => data?.parent && load(data.parent)} disabled={!data?.parent} style={{ ...ghost, opacity: data?.parent ? 1 : 0.4, padding: '4px 9px' }}>↑ up</button>
         <span className="mono" style={{ fontSize: 12.5, color: 'var(--text-dim)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', flex: 1 }}>{cur || '…'}</span>
+        {!loading && !err && <span style={{ color: 'var(--text-faint)', fontSize: 12, whiteSpace: 'nowrap' }}>{entryCount} folder{entryCount === 1 ? '' : 's'}</span>}
+        <button onClick={() => load(cur || undefined)} style={{ ...ghost, padding: '4px 9px' }}>retry</button>
         <button onClick={() => cur && onChoose(cur)} disabled={!cur} style={primary(!cur)}>Understand “{curName}” →</button>
       </div>
-      <div style={{ maxHeight: 340, overflow: 'auto' }}>
+      {roots.length > 0 && (
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '8px 16px', borderBottom: '1px solid var(--hairline)', overflowX: 'auto', scrollbarGutter: 'stable' }}>
+          {roots.map((root) => (
+            <button
+              key={root}
+              onClick={() => load(root)}
+              title={root}
+              style={{
+                ...ghost,
+                padding: '4px 10px',
+                color: root === cur ? 'var(--accent)' : 'var(--text-dim)',
+                borderColor: root === cur ? 'var(--accent-dim)' : 'var(--hairline)',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {shortPath(root)}
+            </button>
+          ))}
+        </div>
+      )}
+      <div
+        tabIndex={0}
+        aria-label="Folders"
+        style={{
+          maxHeight: 'min(54vh, 520px)',
+          minHeight: entryCount > 8 ? 320 : undefined,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          overscrollBehavior: 'contain',
+          WebkitOverflowScrolling: 'touch',
+          scrollbarGutter: 'stable',
+        }}
+      >
         {loading && <div style={{ padding: 16, color: 'var(--text-faint)', fontSize: 13 }}>reading folders…</div>}
-        {err && <div style={{ padding: 16, color: 'var(--action)', fontSize: 13 }}>{String(err.message || err)}</div>}
+        {err && (
+          <div style={{ padding: 16, color: 'var(--action)', fontSize: 13 }}>
+            <div style={{ marginBottom: 10 }}>{folderError(err)}</div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button onClick={() => load(cur || undefined)} style={ghost}>retry</button>
+              {cur && <button onClick={() => onChoose(cur)} style={primary(false)}>Use this path →</button>}
+            </div>
+          </div>
+        )}
         {!loading && !err && data?.entries?.length === 0 && <div style={{ padding: 16, color: 'var(--text-faint)', fontSize: 13 }}>no sub-folders here</div>}
         {!loading && data?.entries?.map((e) => (
           <div key={e.path} onClick={() => load(e.path)} className="dep-row"
             style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 16px', cursor: 'pointer', fontSize: 13.5, borderTop: '1px solid color-mix(in srgb, var(--hairline) 50%, transparent)' }}>
             <span style={{ color: 'var(--text-faint)' }}>📁</span>
-            <span style={{ flex: 1 }}>{e.name}</span>
-            {e.isProject && <span className="mono" style={{ fontSize: 10.5, color: 'var(--accent)', border: '1px solid var(--accent-dim)', borderRadius: 999, padding: '1px 7px' }}>project</span>}
-            <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>›</span>
+            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{e.name}</span>
+            {e.isProject && (
+              <button
+                onClick={(event) => { event.stopPropagation(); onChoose(e.path); }}
+                style={{ ...ghost, color: 'var(--accent)', borderColor: 'var(--accent-dim)', padding: '4px 10px', fontWeight: 700 }}
+              >
+                Choose
+              </button>
+            )}
+            <button
+              onClick={(event) => { event.stopPropagation(); load(e.path); }}
+              aria-label={`Open ${e.name}`}
+              style={{ ...ghost, padding: '4px 9px' }}
+            >
+              open
+            </button>
           </div>
         ))}
       </div>
       <style>{`.dep-row:hover{background:var(--bg-overlay)}`}</style>
     </div>
   );
+}
+
+function shortPath(path) {
+  const parts = String(path || '').split('/').filter(Boolean);
+  if (!parts.length) return '/';
+  const last = parts[parts.length - 1];
+  if (parts.length === 1) return 'Home';
+  if (parts.slice(-2).join('/') === 'Documents/Code') return 'Code';
+  return last;
+}
+
+function folderError(err) {
+  if (err?.code === 'timeout' || err?.status === 0) return err.message || 'Orrery did not answer.';
+  if (err?.status === 401) return 'This browser is not signed in to the Orrery server.';
+  if (err?.status === 403) return 'This address is not allowed by the Orrery server.';
+  return String(err?.message || err || 'Could not read folders.');
 }
 
 function Reading({ readers, phaseLabel, proposing, progress, onCancel }) {
@@ -307,7 +391,7 @@ function Align({ brief, setBrief, editingBrief, setEditingBrief, questions, answ
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>In your own words — what should this loop do?</div>
         <div style={{ fontSize: 13, color: 'var(--text-dim)', marginBottom: 10 }}>This is the most important input. Describe the job, how often, and what "good" looks like. Plain English — no need to answer anything else.</div>
         <textarea value={intent} onChange={(e) => setIntent(e.target.value)} autoFocus
-          placeholder="e.g. Run my Dante-levels backtest repeatedly and show win %, average win vs average loss, and profit factor. It's a low-win-rate strategy, so losing more often than winning is fine as long as the winners are bigger…"
+          placeholder="e.g. Run my nightly regression check repeatedly and show pass rate, newest failures, and the files most likely involved. If it fails, open an ACTION item with the exact command output…"
           style={textarea(150)} />
       </div>
 

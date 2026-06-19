@@ -7,7 +7,7 @@ import { api } from '../api.js';
 import { useConfirm } from '../components/ConfirmDialog.jsx';
 import SpecCard from '../components/SpecCard.jsx';
 import RunTheater from '../components/RunTheater.jsx';
-import { TrustBadge, CadenceChip, StatusChip, RISK, relTime } from '../components/primitives.jsx';
+import { TrustBadge, CadenceChip, StatusChip, RISK, STATUS, relTime } from '../components/primitives.jsx';
 
 export default function LoopDetail() {
   const { project, name } = useParams();
@@ -58,11 +58,15 @@ export default function LoopDetail() {
             <span style={{ fontSize: 12, color: 'var(--text-faint)' }}>{loop.projectName}</span>
           </div>
         </div>
+        <MissionHeader loop={loop} />
         <SpecCard loop={loop} raw={loop.raw} />
+        <MissionTimeline loop={loop} />
         <RunHistory runs={loop.lastRuns} />
       </div>
 
       <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <CriteriaPanel lifecycle={loop.lifecycle} />
+        <FlightRecorderPanel lifecycle={loop.lifecycle} activeRun={loop.activeRun} />
         <ScheduleControl loop={loop} sched={sched} onToggleSchedule={toggleSchedule} onRunNow={runNow} />
         <div className="card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button onClick={toggleDisabled} style={ghostBtn}>{loop.disabled ? 'Enable loop' : 'Disable loop'}</button>
@@ -73,6 +77,106 @@ export default function LoopDetail() {
       </div>
 
       {runId && <RunTheater runId={runId} loop={loop} onClose={() => { setRunId(null); reload(); }} />}
+    </div>
+  );
+}
+
+function MissionHeader({ loop }) {
+  const lifecycle = loop.lifecycle || {};
+  const status = lifecycle.status || 'idle';
+  const color = (STATUS[status] || STATUS.disabled).color;
+  const progress = progressPercent(lifecycle.progress, lifecycle.status);
+  return (
+    <div className="card" style={{ padding: 18, borderColor: color }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 16, alignItems: 'start' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+            <StatusChip verdict={status} />
+            <span className="mono" style={{ fontSize: 12, color: 'var(--text-faint)' }}>{lifecycle.goalType || 'unknown'} · {lifecycle.phase || 'unknown'} · {lifecycle.source}</span>
+          </div>
+          <div style={{ fontSize: 18, fontWeight: 800, lineHeight: 1.25 }}>{lifecycle.mission || loop.spec.task || loop.name}</div>
+          <div style={{ marginTop: 10, color: 'var(--text-dim)', fontSize: 13.5, lineHeight: 1.5 }}>
+            {lifecycle.currentFocus || 'No current focus recorded yet.'}
+          </div>
+        </div>
+        {loop.activeRun && (
+          <div style={{ textAlign: 'right', fontSize: 12, color: 'var(--text-faint)', minWidth: 120 }}>
+            <div style={{ color: 'var(--accent)', fontWeight: 800 }}>LIVE RUN</div>
+            <div className="mono">{loop.activeRun.currentTool || loop.activeRun.lastEvent?.type || 'thinking'}</div>
+          </div>
+        )}
+      </div>
+      {lifecycle.goalType === 'finite' && (
+        <div style={{ marginTop: 14 }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--text-faint)', marginBottom: 6 }}>
+            <span>{lifecycle.progress?.label || 'mission arc'}</span>
+            <span className="mono tnum">{progress == null ? 'unknown' : `${Math.round(progress * 100)}%`}</span>
+          </div>
+          <div style={{ height: 9, borderRadius: 999, background: 'var(--mono-bg)', border: '1px solid var(--hairline)', overflow: 'hidden' }}>
+            <div style={{ width: `${Math.round((progress ?? 0.06) * 100)}%`, height: '100%', background: color, boxShadow: `0 0 18px ${color}` }} />
+          </div>
+        </div>
+      )}
+      <div style={{ marginTop: 12, display: 'grid', gridTemplateColumns: '120px 1fr', gap: 10, color: 'var(--text-dim)', fontSize: 13 }}>
+        <span className="mono" style={{ color: 'var(--text-faint)' }}>next action</span>
+        <span>{lifecycle.nextBestAction || 'No next action recorded.'}</span>
+      </div>
+    </div>
+  );
+}
+
+function CriteriaPanel({ lifecycle = {} }) {
+  const title = lifecycle.goalType === 'ongoing' ? 'HEALTH CRITERIA' : 'COMPLETION CRITERIA';
+  const empty = lifecycle.goalType === 'ongoing' ? 'No health criteria recorded yet.' : 'No completion criteria recorded yet.';
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <div style={sectionTitle}>{title}</div>
+      <ListOrEmpty items={lifecycle.doneWhen} empty={empty} />
+    </div>
+  );
+}
+
+function FlightRecorderPanel({ lifecycle = {}, activeRun }) {
+  const [raw, setRaw] = useState(false);
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, alignItems: 'center', marginBottom: 10 }}>
+        <div style={sectionTitle}>FLIGHT RECORDER</div>
+        <button onClick={() => setRaw((v) => !v)} style={tinyBtn}>{raw ? 'hide json' : 'raw json'}</button>
+      </div>
+      {raw ? (
+        <pre className="mono" style={{ margin: 0, color: 'var(--text-dim)', fontSize: 11.5, lineHeight: 1.5, whiteSpace: 'pre-wrap' }}>{JSON.stringify(lifecycle, null, 2)}</pre>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          {lifecycle.stateError && <Callout tone="warn" text={lifecycle.stateError} />}
+          {activeRun && <Callout tone="run" text={`Active run ${activeRun.runId}: ${activeRun.currentTool || activeRun.lastEvent?.type || 'thinking'}`} />}
+          <MiniBlock title="LATEST EVIDENCE" items={lifecycle.lastEvidence} empty="No evidence recorded yet." />
+          <MiniBlock title="BLOCKERS" items={lifecycle.blockers} empty="No blockers recorded." danger />
+          <div style={{ fontSize: 11.5, color: 'var(--text-faint)' }} className="mono">{lifecycle.updatedAt ? `updated ${relTime(lifecycle.updatedAt)}` : 'no update timestamp'} · {lifecycle.statePath || 'no state file'}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function MissionTimeline({ loop }) {
+  const items = [];
+  if (loop.activeRun) items.push({ kind: 'running', label: loop.activeRun.currentTool || loop.activeRun.lastEvent?.type || 'active run', when: loop.activeRun.startedAt, status: 'running' });
+  if (loop.lastTriage) items.push({ kind: 'triage', label: loop.lastTriage.body || loop.lastTriage.verdict, when: loop.lastTriage.ts, status: loop.lastTriage.verdict });
+  for (const run of loop.lastRuns || []) items.push({ kind: 'run', label: run.note || run.status, when: run.ts, status: run.status });
+  if (!items.length) return null;
+  return (
+    <div className="card" style={{ padding: 16 }}>
+      <div style={sectionTitle}>MISSION TIMELINE</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+        {items.slice(0, 8).map((item, i) => (
+          <div key={`${item.kind}-${i}`} style={{ display: 'grid', gridTemplateColumns: 'auto 1fr auto', gap: 10, alignItems: 'center', fontSize: 13, color: 'var(--text-dim)' }}>
+            <StatusChip verdict={item.status} />
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{firstLine(item.label)}</span>
+            <span style={{ color: 'var(--text-faint)', fontSize: 12 }}>{relTime(item.when)}</span>
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
@@ -198,6 +302,45 @@ function RunHistory({ runs }) {
   );
 }
 
+function ListOrEmpty({ items, empty }) {
+  if (!items?.length) return <div style={{ color: 'var(--text-faint)', fontSize: 13 }}>{empty}</div>;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 7, color: 'var(--text-dim)', fontSize: 13, lineHeight: 1.45 }}>
+      {items.map((item, i) => <div key={i}>- {item}</div>)}
+    </div>
+  );
+}
+
+function MiniBlock({ title, items, empty, danger }) {
+  return (
+    <div>
+      <div style={{ ...sectionTitle, marginBottom: 6, color: danger ? 'var(--action)' : 'var(--text-faint)' }}>{title}</div>
+      <ListOrEmpty items={items} empty={empty} />
+    </div>
+  );
+}
+
+function Callout({ tone, text }) {
+  const color = tone === 'warn' ? 'var(--warn)' : 'var(--accent)';
+  return (
+    <div style={{ border: `1px solid ${color}`, borderRadius: 10, padding: 10, color, fontSize: 12.5, lineHeight: 1.45 }}>
+      {text}
+    </div>
+  );
+}
+
+function progressPercent(progress, status) {
+  if (status === 'complete') return 1;
+  if (!progress || progress.current == null || !progress.total) return null;
+  return Math.max(0, Math.min(1, Number(progress.current) / Number(progress.total)));
+}
+
+function firstLine(text) {
+  return String(text || '').split('\n').map((line) => line.replace(/^[-*\d.\s]+/, '').trim()).find(Boolean) || '';
+}
+
+const sectionTitle = { fontSize: 11, letterSpacing: 1.5, color: 'var(--text-faint)', marginBottom: 10, fontFamily: 'var(--font-mono)' };
+const tinyBtn = { padding: '4px 9px', borderRadius: 8, border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--text-dim)', fontSize: 11, cursor: 'pointer' };
 const primaryBtn = { padding: '11px 16px', borderRadius: 10, border: 'none', background: 'var(--accent)', color: '#04121a', fontWeight: 700, fontSize: 14, cursor: 'pointer', width: '100%' };
 const ghostBtn = { padding: '10px 16px', borderRadius: 10, border: '1px solid var(--hairline)', background: 'transparent', color: 'var(--text-dim)', fontSize: 13, cursor: 'pointer', width: '100%' };
 const orbitBtn = { padding: '12px 16px', borderRadius: 10, border: 'none', background: 'var(--ok)', color: '#03140a', fontSize: 14, fontWeight: 800, cursor: 'pointer', width: '100%' };

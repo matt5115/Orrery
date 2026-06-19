@@ -13,16 +13,33 @@ export class RunRegistry {
 
   start({ project, spec }) {
     const runId = 'r_' + randomBytes(8).toString('hex');
-    const rec = { runId, project: project.id, loop: spec.name, events: [], done: false, status: null, listeners: new Set(), handle: null };
+    const startedAt = new Date().toISOString();
+    const rec = {
+      runId,
+      project: project.id,
+      loop: spec.name,
+      startedAt,
+      events: [],
+      done: false,
+      status: 'running',
+      lastEvent: null,
+      currentTool: null,
+      listeners: new Set(),
+      handle: null,
+    };
     this.runs.set(runId, rec);
 
     const emit = (ev) => {
       const stamped = { ...ev, runId, t: Date.now() };
       rec.events.push(stamped);
+      rec.lastEvent = { type: ev.type, subtype: ev.subtype, t: stamped.t, status: ev.status || null };
+      if (ev.type === 'tool_start') rec.currentTool = ev.tool || null;
+      if (ev.type === 'tool_end') rec.currentTool = null;
       for (const fn of rec.listeners) fn(stamped);
       if (ev.type === 'end' || ev.type === 'error') {
         rec.done = true;
         rec.status = ev.status || (ev.type === 'error' ? 'fail' : rec.status);
+        rec.currentTool = null;
         this.onGlobal({ type: 'run-state', project: project.id, loop: spec.name, runId, state: rec.status || 'done' });
       }
     };
@@ -34,6 +51,22 @@ export class RunRegistry {
   }
 
   get(runId) { return this.runs.get(runId); }
+
+  activeFor(project, loop) {
+    const projectId = typeof project === 'string' ? project : project?.id;
+    for (const rec of this.runs.values()) {
+      if (!rec.done && rec.project === projectId && rec.loop === loop) return activeSnapshot(rec);
+    }
+    return null;
+  }
+
+  activeMap() {
+    const map = new Map();
+    for (const rec of this.runs.values()) {
+      if (!rec.done) map.set(`${rec.project}:${rec.loop}`, activeSnapshot(rec));
+    }
+    return map;
+  }
 
   attach(runId, send) {
     const rec = this.runs.get(runId);
@@ -48,4 +81,14 @@ export class RunRegistry {
   cancel(runId) {
     this.runs.get(runId)?.handle?.cancel();
   }
+}
+
+function activeSnapshot(rec) {
+  return {
+    runId: rec.runId,
+    startedAt: rec.startedAt,
+    lastEvent: rec.lastEvent,
+    currentTool: rec.currentTool,
+    status: rec.status || 'running',
+  };
 }
